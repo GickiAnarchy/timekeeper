@@ -158,12 +158,14 @@ body.app-body.keyboard-open {
   
   /* 1. Create a wide multi-color gradient */
   background: linear-gradient(
-    90deg, 
+    90deg,
+    var(--brand-ful),
     var(--green),
     var(--green-deep),
     var(--amber),
     var(--red),
-    #0BD3E1
+    #0BD3E1,
+    var(--brand-ful)
   );
   background-size: 300% 300%;
 

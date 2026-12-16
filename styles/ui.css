@@ -1,5 +1,6 @@
 :root {
   color-scheme: light;
+  --brand-ful: #C14FA5;
   --ink: #18231f;
   --ink-soft: #31413a;
   --muted: #718078;
@@ -26,6 +27,7 @@
 }
 
 :root[data-theme="coastal"] {
+  --brand-ful: #5525A4;
   --ink: #172a35;
   --ink-soft: #35515e;
   --muted: #708792;
@@ -49,6 +51,8 @@
 }
 
 :root[data-theme="harvest"] {
+  --brand-ful: #1A7D4B;
+
   --ink: #30271f;
   --ink-soft: #58483a;
   --muted: #887866;
@@ -73,6 +77,7 @@
 
 :root[data-theme="midnight"] {
   color-scheme: dark;
+  --brand-ful:#004B96;
   --ink: #e7efed;
   --ink-soft: #c4d2ce;
   --muted: #9aaca8;
@@ -96,6 +101,7 @@
 }
 
 :root[data-theme="lavender"] {
+  --brand-ful:#D7CBFF;
   --ink: #29243a;
   --ink-soft: #4b4560;
   --muted: #79738d;
@@ -119,6 +125,7 @@
 }
 
 :root[data-theme="rose"] {
+  --brand-ful:#F5A9FFF5;
   --ink: #38252b;
   --ink-soft: #5e4149;
   --muted: #8a7078;
@@ -143,6 +150,7 @@
 
 :root[data-theme="slate"] {
   color-scheme: dark;
+  --brand-ful:#FFEE4A;
   --ink: #e5edf2;
   --ink-soft: #c5d2dc;
   --muted: #94a5b1;
@@ -167,6 +175,7 @@
 
 :root[data-theme="admin"] {
   color-scheme: dark;
+  --brand-ful:#B6F971;
   --ink: #e5edf2;
   --ink-soft: #c5d2dc;
   --muted: #94a5b1;
