@@ -31,12 +31,14 @@ function change(control) {
   }
 }
 
-function createSettingsHarness({ embedded }) {
+function createSettingsHarness({ embedded, failMessages = false }) {
   const themeSelect = makeControl('forest');
   const fontScaleInputs = ['1', '1.15', '1.3', '1.5'].map(makeControl);
   const values = new Map();
   const messages = [];
+  const warnings = [];
   const listeners = new Map();
+  const testConsole = { warn(...args) { warnings.push(args); } };
   const window = {
     location: { origin: 'https://timekeeper.example' },
     localStorage: {
@@ -49,7 +51,12 @@ function createSettingsHarness({ embedded }) {
       listeners.set(type, handlers);
     }
   };
-  const parent = { postMessage(message, origin) { messages.push({ message, origin }); } };
+  const parent = {
+    postMessage(message, origin) {
+      if (failMessages) throw new Error('The parent window did not receive the message.');
+      messages.push({ message, origin });
+    }
+  };
   window.parent = embedded ? parent : window;
   const document = {
     documentElement: { dataset: {} },
@@ -57,12 +64,16 @@ function createSettingsHarness({ embedded }) {
     querySelectorAll(selector) { return selector === 'input[name="font-scale"]' ? fontScaleInputs : []; }
   };
 
-  vm.runInNewContext(appearanceSettingsSource, { window, document, console });
-  return { themeSelect, fontScaleInputs, values, messages };
+  vm.runInNewContext(appearanceSettingsSource, { window, document, console: testConsole });
+  return { themeSelect, fontScaleInputs, values, messages, warnings };
 }
 
 test('text-size changes inside the iframe notify the app shell without throwing', () => {
   const fixture = createSettingsHarness({ embedded: true });
+  fixture.themeSelect.value = 'coastal';
+  assert.doesNotThrow(() => change(fixture.themeSelect));
+  assert.equal(fixture.values.get('timekeeper-theme'), 'coastal');
+
   const largeOption = fixture.fontScaleInputs.find(input => input.value === '1.3');
   fixture.fontScaleInputs.forEach(input => { input.checked = input === largeOption; });
 
@@ -70,8 +81,21 @@ test('text-size changes inside the iframe notify the app shell without throwing'
   const update = fixture.messages.at(-1);
   assert.equal(update.origin, 'https://timekeeper.example');
   assert.equal(update.message.type, 'timekeeper-settings-update');
-  assert.equal(update.message.theme, 'forest');
+  assert.equal(update.message.theme, 'coastal');
   assert.equal(update.message.fontScale, 1.3);
+  assert.equal(fixture.values.get('timekeeper-font-scale'), '1.3');
+});
+
+test('embedded appearance changes still save locally if the shell message fails', () => {
+  const fixture = createSettingsHarness({ embedded: true, failMessages: true });
+  fixture.themeSelect.value = 'midnight';
+  assert.doesNotThrow(() => change(fixture.themeSelect));
+  const largerOption = fixture.fontScaleInputs.find(input => input.value === '1.15');
+  fixture.fontScaleInputs.forEach(input => { input.checked = input === largerOption; });
+  assert.doesNotThrow(() => change(largerOption));
+
+  assert.equal(fixture.values.get('timekeeper-theme'), 'midnight');
+  assert.equal(fixture.values.get('timekeeper-font-scale'), '1.15');
 });
 
 test('standalone appearance changes save the selected theme and text size', () => {

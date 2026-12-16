@@ -33,7 +33,12 @@ function requestSettingsState() {
     document.documentElement.dataset.theme = theme;
     return;
   }
-  window.parent.postMessage({ type: 'timekeeper-settings-request' }, window.location.origin);
+  try {
+    window.parent.postMessage({ type: 'timekeeper-settings-request' }, window.location.origin);
+  } catch (error) {
+    // Saved settings are still available directly from shared browser storage.
+    console.warn('Unable to request appearance settings from the workspace shell.', error);
+  }
 }
 
 function sendSettingsUpdate() {
@@ -42,22 +47,30 @@ function sendSettingsUpdate() {
   const theme = themeSelect?.value;
   if (themes.has(theme)) document.documentElement.dataset.theme = theme;
   const selectedFontScale = fontScaleInputs.find(input => input.checked)?.value;
-  if (window.parent === window) {
-    try {
-      if (themes.has(theme)) window.localStorage.setItem(THEME_KEY, theme);
-      if (selectedFontScale && fontScales.has(Number(selectedFontScale))) {
-        window.localStorage.setItem(FONT_SCALE_KEY, String(Number(selectedFontScale)));
-      }
-    } catch (error) {
-      console.warn('Unable to save appearance settings in this browser.', error);
+  const numericFontScale = selectedFontScale ? Number(selectedFontScale) : undefined;
+  // The iframe and shell share same-origin storage. Save here first so the
+  // shell's storage listener can apply the selection even if postMessage is missed.
+  try {
+    if (themes.has(theme)) window.localStorage.setItem(THEME_KEY, theme);
+    if (numericFontScale !== undefined && fontScales.has(numericFontScale)) {
+      window.localStorage.setItem(FONT_SCALE_KEY, String(numericFontScale));
     }
+  } catch (error) {
+    console.warn('Unable to save appearance settings in this browser.', error);
+  }
+  if (window.parent === window) {
     return;
   }
-  window.parent.postMessage({
-    type: 'timekeeper-settings-update',
-    theme,
-    fontScale: selectedFontScale ? Number(selectedFontScale) : undefined
-  }, window.location.origin);
+  try {
+    window.parent.postMessage({
+      type: 'timekeeper-settings-update',
+      theme,
+      fontScale: numericFontScale
+    }, window.location.origin);
+  } catch (error) {
+    // Browser storage is the fallback path for the shell's storage listener.
+    console.warn('Unable to notify the workspace shell about appearance settings.', error);
+  }
 }
 
 themeSelect?.addEventListener('change', sendSettingsUpdate);

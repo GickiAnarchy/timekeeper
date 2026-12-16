@@ -13,6 +13,35 @@ let store;
 let loadDailyQuotes;
 let saveDailyQuotes;
 let normalizeDailyQuotes;
+function describeAdminAuthError(error) {
+  if (!error) return 'Unknown Firebase Auth error.';
+  const code = typeof error.code === 'string' ? error.code : '';
+  const message = typeof error.message === 'string' ? error.message : '';
+  return [code, message || error.name].filter(Boolean).join(': ') || String(error);
+}
+export async function setAdminAuthPersistence(api, authInstance, warn = console.warn) {
+  // Prefer cross-page local persistence, but fall back when a WebView or browser
+  // blocks a particular storage backend instead of abandoning the admin check.
+  const choices = [
+    ['browser local', api.browserLocalPersistence],
+    ['IndexedDB local', api.indexedDBLocalPersistence],
+    ['browser session', api.browserSessionPersistence]
+  ].filter(([, persistence]) => persistence);
+  let lastError;
+  for (let index = 0; index < choices.length; index += 1) {
+    const [label, persistence] = choices[index];
+    try {
+      await api.setPersistence(authInstance, persistence);
+      return persistence;
+    } catch (error) {
+      lastError = error;
+      if (index < choices.length - 1) {
+        warn(`Firebase Auth could not use ${label} persistence; trying the next supported option.`, describeAdminAuthError(error));
+      }
+    }
+  }
+  throw new Error(`Firebase Auth persistence could not be initialized: ${describeAdminAuthError(lastError)}`, { cause: lastError });
+}
 
 export function watchAdminOnlyControls(root, initialIsAdmin = false) {
   if (!root?.querySelectorAll) throw new TypeError('An admin-control root is required.');
@@ -121,7 +150,7 @@ async function configureDailyQuotesAdminAuth() {
 async function ensurePersistentAdminSession() {
   const api = await configureDailyQuotesAdminAuth();
   if (!persistencePromise) {
-    persistencePromise = api.setPersistence(auth, api.browserLocalPersistence).catch(error => {
+    persistencePromise = setAdminAuthPersistence(api, auth).catch(error => {
       persistencePromise = undefined;
       throw error;
     });
@@ -602,7 +631,7 @@ async function initializeAdminPage() {
         if (badge) badge.hidden = true;
       });
     } catch (error) {
-      console.warn('Admin privileges could not be checked for this page.', error);
+      console.warn('Admin privileges could not be checked for this page:', describeAdminAuthError(error));
       adminControls.setAdmin(false);
       if (badge) badge.hidden = true;
     }
@@ -779,7 +808,7 @@ async function initializeAdminPage() {
       }
     });
   } catch (error) {
-    console.error('Owner authentication is unavailable.', error);
+    console.error('Owner authentication is unavailable:', describeAdminAuthError(error));
     adminControls.setAdmin(false);
     await leaveAdmin();
   }

@@ -182,7 +182,7 @@ test('compact navigation styles and versioned assets are present', () => {
   const html = fs.readFileSync(path.join(projectRoot, 'index.html'), 'utf8'); const css = fs.readFileSync(path.join(projectRoot, 'styles/style.css'), 'utf8');
   const settingsMarkup = fs.readFileSync(path.join(projectRoot, 'html/settings.html'), 'utf8');
   assert.match(html, /(?:index\.js|style\.css)\?v=owner-session-1/);
-  assert.match(html, /scripts\/index\.js\?v=url-navigation-1/);
+  assert.match(html, /scripts\/index\.js\?v=settings-live-sync-1/);
   assert.match(settingsMarkup, /scripts\/settings\.js\?v=[\w-]+/);
   assert.match(css, /\.sidebar-nav[^{}]*\[hidden\]|\[hidden\][^{}]*\.sidebar-nav/s);
   assert.match(css, /@media[^{]*(?:max-width|min-width)[^{]*\{[\s\S]*?sidebar-nav/s);

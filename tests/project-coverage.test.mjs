@@ -182,7 +182,7 @@ test('the workspace opens to Home with no login UI and shows an active-admin bad
   assert.match(markup, /<iframe[^>]*src="html\/home\.html"/);
   assert.doesNotMatch(markup, /sign.?in|sign.?out|password|guest-access-badge|owner-access-badge/i);
   assert.match(markup, /id="admin-access-badge"[^>]*hidden>Admin privileges/);
-  assert.match(markup, /scripts\/admin\.js\?v=runtime-repair-4/);
+  assert.match(markup, /scripts\/admin\.js\?v=admin-auth-persistence-1/);
   assert.match(sharedAdminScript, /prepareDailyQuotesAdminSignIn\(\)/);
   assert.match(sharedAdminScript, /observeDailyQuotesAdminSession/);
   assert.match(sharedAdminScript, /isDailyQuotesAdmin\(user\)/);
@@ -193,7 +193,7 @@ test('the workspace opens to Home with no login UI and shows an active-admin bad
     const page = readProjectFile('html', file);
     assert.doesNotMatch(page, /data-owner-only|data-owner=/i, `${file} should not use legacy owner markers`);
     if (/data-admin-only/.test(page)) {
-      assert.match(page, /scripts\/admin\.js\?v=runtime-repair-4/, `${file} should load the shared admin controller`);
+      assert.match(page, /scripts\/admin\.js\?v=admin-auth-persistence-1/, `${file} should load the shared admin controller`);
     }
   }
 });
@@ -352,7 +352,10 @@ test('Admin Settings prompts for the approved Firebase owner and routes rejected
   assert.match(adminScript, /const currentUser = await authApi\.prepareDailyQuotesAdminSignIn\(\)/);
   assert.match(adminScript, /showAdminContent\(\)/);
   assert.match(authScript, /api\.signInWithEmailAndPassword\(auth, email, password\)/);
-  assert.match(authScript, /api\.setPersistence\(auth, api\.browserLocalPersistence\)/);
+  assert.match(authScript, /setAdminAuthPersistence\(api, auth\)/);
+  assert.match(authScript, /api\.indexedDBLocalPersistence/);
+  assert.match(authScript, /api\.browserSessionPersistence/);
+  assert.match(authScript, /describeAdminAuthError\(error\)/);
   assert.match(authScript, /observeDailyQuotesAdminSession/);
   assert.doesNotMatch(authScript, /inMemoryPersistence/);
   const prepareSession = authScript.match(/export async function prepareDailyQuotesAdminSignIn\(\) \{([^}]*)\}/)?.[1] || '';
