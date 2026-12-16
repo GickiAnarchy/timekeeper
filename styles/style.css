@@ -148,8 +148,38 @@ body.app-body.keyboard-open {
 }
 
 .brand-copy small {
-  color: var(--muted);
+  /*color: var(--muted);*/
   font-size: 11px;
+}
+
+.color-text {
+  font-size: 3rem;
+  font-weight: bold;
+  
+  /* 1. Create a wide multi-color gradient */
+  background: linear-gradient(
+    90deg, 
+    var(--green),
+    var(--green-deep),
+    var(--amber),
+    var(--red),
+    #0BD3E1
+  );
+  background-size: 300% 300%;
+
+  /* 2. Clip the background to the shape of the text */
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+
+  /* 3. Slowly animate the gradient position */
+  animation: shiftGradient 8s ease infinite;
+}
+
+@keyframes shiftGradient {
+  0%   { background-position: 0% 50%; }
+  50%  { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
 }
 
 .sidebar-nav {
