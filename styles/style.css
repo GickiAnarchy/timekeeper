@@ -159,14 +159,15 @@ body.app-body.keyboard-open {
   /* 1. Create a wide multi-color gradient */
   background: linear-gradient(
     90deg,
-    var(--brand-ful),
+    var(--ink-soft),
     var(--green),
-    var(--green-deep),
+    var(--green-soft),
     var(--amber),
-    var(--red),
-    #0BD3E1,
-    var(--brand-ful)
+    var(--ink),
+    var(--green-deep)
   );
+  
+  filter: invert(1);
   background-size: 300% 300%;
 
   /* 2. Clip the background to the shape of the text */
@@ -179,8 +180,14 @@ body.app-body.keyboard-open {
 }
 
 @keyframes shiftGradient {
-  0%   { background-position: 0% 50%; }
+  0%   { background-position: 0% 50%;}
+  20% { filter: invert(0);}
+  25% { filter: invert(1);}
+  27% { filter: invert(0);}
   50%  { background-position: 100% 50%; }
+  65% { filter: invert(0);}
+  70% { filter: invert(1);}
+  72% { filter: invert(0);}
   100% { background-position: 0% 50%; }
 }
 
