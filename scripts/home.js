@@ -28,7 +28,7 @@ function shiftHoursInRange(shift, rangeStart, rangeEnd, now) {
   const activeStart = Math.max(start.getTime(), rangeStart.getTime());
   const activeEnd = Math.min(end.getTime(), rangeEnd.getTime());
   if (activeEnd <= activeStart) return 0;
-
+  
   let workedMs = activeEnd - activeStart;
   for (const pause of shift.breaks || []) {
     const breakStart = validDate(pause.start);
@@ -74,6 +74,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const upcomingList = document.getElementById('upcoming-job-list');
   const ledgerList = document.getElementById('ledger-work-list');
   let dailyQuotes = DAILY_QUOTES;
+  
   function renderDailyQuote() {
     const dailyQuote = selectDailyQuote(new Date(), dailyQuotes);
     document.getElementById('daily-quote-text').textContent = dailyQuote.text;
@@ -90,34 +91,34 @@ document.addEventListener('DOMContentLoaded', async () => {
     console.warn('Unable to load shared daily quotes; showing the built-in list.', error);
   });
   window.setInterval(renderDailyQuote, 60_000);
-
+  
   function renderOverview() {
     const now = new Date();
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const weekStart = new Date(todayStart);
     weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
-
+    
     const todayTotal = store.shifts.reduce((total, shift) =>
       total + shiftHoursInRange(shift, todayStart, now, now), 0);
     const weekTotal = store.shifts.reduce((total, shift) =>
       total + shiftHoursInRange(shift, weekStart, now, now), 0);
     const running = store.shifts.filter(isActive).sort((a, b) =>
       (validDate(a.clockInTime)?.getTime() || 0) - (validDate(b.clockInTime)?.getTime() || 0));
-
+    
     todayHours.textContent = hoursLabel(todayTotal);
     weekHours.textContent = hoursLabel(weekTotal);
-    todayHoursNote.textContent = running.length
-      ? 'Includes live time on active shifts'
-      : 'Recorded work time for today';
+    todayHoursNote.textContent = running.length ?
+      'Includes live time on active shifts' :
+      'Recorded work time for today';
     activeCount.textContent = String(running.length);
     activeCountNote.textContent = running.length === 1 ? 'One shift is in progress' : 'Crew currently clocked in';
-
+    
     activeList.replaceChildren();
     if (running.length === 0) {
       activeList.appendChild(makeElement('li', 'dashboard-empty', 'No active shifts right now.'));
       return;
     }
-
+    
     running.forEach(shift => {
       const started = validDate(shift.clockInTime);
       const isOnBreak = Boolean((shift.breaks || []).some(pause => pause.start && !pause.end));
@@ -134,17 +135,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     
     const clockOutAllBtn = document.createElement('button');
     clockOutAllBtn.textContent = "Clock Out All";
-    clockOutAllBtn.addEventListener('click', async () => {
-      const activeShifts = store.shifts.filter(isActive).sort((a, b) => (validDate(a.clockInTime)?.getTime() || 0) - (validDate(b.clockInTime)?.getTime() || 0));
-      activeShifts.forEach(shift => {
-        shift.stopShift();
-        shift.saveShift(shift);
-        console.log(`shift id: ${shift.id} is saved`);
-      });
-    });
+    
     activeList.appendChild(clockOutAllBtn);
   }
-
+  
+  clockOutAllBtn?.addEventListener('click', async () => {
+    const activeShifts = store.shifts.filter(isActive).sort((a, b) => (validDate(a.clockInTime)?.getTime() || 0) - (validDate(b.clockInTime)?.getTime() || 0));
+    activeShifts.forEach(shift => {
+      shift.stopShift();
+      shift.saveShift(shift);
+      console.log(`shift id: ${shift.id} is saved`);
+    });
+  });
+  
   function renderPlannedJobs() {
     upcomingList.replaceChildren();
     updatePlannedAlert(document.getElementById('planned-overdue-alert'), store.plannedJobs);
@@ -162,14 +165,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         return (dateA ?? 0) - (dateB ?? 0);
       })
       .slice(0, 3);
-
+    
     if (jobs.length === 0) {
       const empty = makeElement('li', 'dashboard-empty', 'No overdue jobs or jobs due in the next 7 days.');
       empty.appendChild(makeLink('View the full schedule', 'planned.html'));
       upcomingList.appendChild(empty);
       return;
     }
-
+    
     jobs.forEach(job => {
       const date = validDate(job.scheduledDate);
       const urgency = plannedJobUrgency(job);
@@ -184,14 +187,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       upcomingList.appendChild(item);
     });
   }
-
+  
   function renderLedgerWork() {
     ledgerList.replaceChildren();
     if (store.loadFailures?.length) {
       ledgerList.appendChild(makeElement('li', 'dashboard-empty', 'Ledger balances could not be loaded completely. Refresh to try again.'));
       return;
     }
-
+    
     const balances = [...store.employees.values()]
       .map(employee => {
         const entries = store.ledger.entries.filter(entry => String(entry.employeeId) === String(employee.id));
@@ -200,14 +203,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       .filter(item => item.balanceCents !== 0)
       .sort((a, b) => Math.abs(b.balanceCents) - Math.abs(a.balanceCents) || String(a.employee.name || '').localeCompare(String(b.employee.name || '')))
       .slice(0, 3);
-
+    
     if (balances.length === 0) {
       const empty = makeElement('li', 'dashboard-empty', 'No current employee balances need attention.');
       empty.appendChild(makeLink('Open the ledger', 'payledger.html'));
       ledgerList.appendChild(empty);
       return;
     }
-
+    
     for (const { employee, entries, balanceCents } of balances) {
       const item = makeElement('li', 'ledger-work-item');
       const link = makeElement('a', 'ledger-work-link');
@@ -224,7 +227,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       ledgerList.appendChild(item);
     }
   }
-
+  
   try {
     await store.loadPageData({ employees: true, customers: true, shifts: true, ledger: true, planned: true });
     renderOverview();
