@@ -133,6 +133,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     
     const clockOutAllBtn = document.createElement('button');
+    clockOutAllBtn.textContent = "Clock Out All";
     clockOutAllBtn.addEventListener('click', async () => {
       const activeShifts = store.shifts.filter(isActive).sort((a, b) => (validDate(a.clockInTime)?.getTime() || 0) - (validDate(b.clockInTime)?.getTime() || 0));
       activeShifts.forEach(shift => {
