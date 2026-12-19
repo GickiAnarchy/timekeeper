@@ -131,6 +131,16 @@ document.addEventListener('DOMContentLoaded', async () => {
       item.append(copy, status);
       activeList.appendChild(item);
     });
+    
+    const clockOutAllBtn = document.createElement('button');
+    clockOutAllBtn.addEventListener('click', async () => {
+      const activeShifts = store.shifts.filter(isActive).sort((a, b) => (validDate(a.clockInTime)?.getTime() || 0) - (validDate(b.clockInTime)?.getTime() || 0));
+      activeShifts.forEach(shift => {
+        shift.stopShift();
+        shift.saveShift(shift);
+        console.log(`shift id: ${shift.id} is saved`);
+      });
+    });
   }
 
   function renderPlannedJobs() {
