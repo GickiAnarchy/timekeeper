@@ -587,8 +587,15 @@ body.app-body.keyboard-open {
   position: fixed;
   right: 1px;
   bottom: 0;
+  opacity: 0.1;
+  transition: opacity 1s linear;
+}
+
+.version-badge:hover {
   opacity: 0.7;
 }
+
+
 
 .admin-access-badge {
   position: fixed;
