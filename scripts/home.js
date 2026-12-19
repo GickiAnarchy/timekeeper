@@ -141,6 +141,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         console.log(`shift id: ${shift.id} is saved`);
       });
     });
+    activeList.appendChild(clockOutAllBtn);
   }
 
   function renderPlannedJobs() {
