@@ -18,7 +18,7 @@ test('web, npm, and Android source versions stay aligned', () => {
   const appBadge = appMarkup.match(/<span\b[^>]*id="version-badge"[^>]*>([^<]+)<\/span>/)?.[1];
   const androidVersionName = androidGradle.match(/\bversionName\s+"([^"]+)"/)?.[1];
 
-  assert.equal(packageJson.version, '1.8.5');
+  assert.equal(packageJson.version, '1.8.8');
   assert.equal(packageLock.version, packageJson.version);
   assert.equal(packageLock.packages[''].version, packageJson.version);
   assert.equal(appBadge, `v${packageJson.version}`);
@@ -28,7 +28,7 @@ test('web, npm, and Android source versions stay aligned', () => {
 test('Android versionCode is safely higher than the previously released APK', () => {
   const versionCode = Number(androidGradle.match(/\bversionCode\s+(\d+)/)?.[1]);
 
-  // Android versionCode encodes this 1.8.5 release as 10805.
-  assert.equal(versionCode, 10805);
+  // Android versionCode encodes this 1.8.8 release as 10808.
+  assert.equal(versionCode, 10808);
   assert.ok(versionCode > previousReleasedVersionCode);
 });
