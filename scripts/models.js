@@ -283,7 +283,7 @@ export class WorkShift {
     }, 0);
   }
   
-  startShift(clockInTime = roundDown15Minutes()) {
+  startShift(clockInTime = roundTo15Minutes()) {
     this.clockInTime = clockInTime;
     this.clockOutTime = null;
   }
@@ -1131,6 +1131,13 @@ export class AppDataStore {
   
   async saveShift(shift) {
     // Open work shifts (and an in-progress break) are required by clock-in/out.
+    if (shift.clockInTime === shift.clockOutTime) {
+      try {
+        shift.clockOutTime = roundUp15Minutes(shift.clockInTime);
+      } catch (error) {
+        console.error("Unable to round up clock-out time for an open shift:", error);
+      }
+    }
     const { id, ...data } = normalizeShiftRecord(shift, { allowOpen: true });
     await setDoc(doc(db, "shifts", id), data);
   }
