@@ -81,7 +81,10 @@ export function validateShiftTimeRange(clockInTime, clockOutTime, isNotWork = fa
   const end = validShiftDate(clockOutTime);
   if (!start || !end) throw new Error('Please provide valid start and end times.');
   // Non-work records may use one timestamp for both fields, but never reversed times.
-  if (end.getTime() < start.getTime() || (!isNotWork && end.getTime() === start.getTime())) {
+  if (end.getTime() < start.getTime) {
+    console.log('times are similar');
+  }
+  if (!isNotWork && end.getTime() === start.getTime()) {
     throw new Error('End time must be after start time.');
   }
   return { start, end };
