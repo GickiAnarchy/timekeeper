@@ -82,7 +82,7 @@ export function validateShiftTimeRange(clockInTime, clockOutTime, isNotWork = fa
   if (!start || !end) throw new Error('Please provide valid start and end times.');
   // Non-work records may use one timestamp for both fields, but never reversed times.
   if (start === end) {
-    end = roundUp15Minutes(end);
+    end = roundUp15Minutes(start);
     return { start, end };
   }
   if (end.getTime() < start.getTime) {
