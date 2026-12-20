@@ -55,6 +55,11 @@
 .dashboard-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .active-shift-item, .planned-job-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 67px; padding: 12px 17px; border-bottom: 1px solid var(--border-soft); }
 .active-shift-item:last-child, .planned-job-item:last-child { border-bottom: 0; }
+.clock-out-all-action { display: grid; justify-items: start; gap: 7px; padding: 12px 17px; border-top: 1px solid var(--border-soft); }
+.clock-out-all-btn { min-height: 32px; padding: 0 11px; color: var(--red); background: var(--red-soft); border: 1px solid var(--red); border-radius: 9px; font-size: 10px; font-weight: 720; cursor: pointer; }
+.clock-out-all-btn:hover:not(:disabled) { color: #fff; background: var(--red); }
+.clock-out-all-btn:disabled { opacity: .65; cursor: wait; }
+.clock-out-all-error { color: var(--red); font-size: 10px; }
 .shift-copy, .job-copy { display: grid; gap: 3px; min-width: 0; }
 .shift-title, .job-title { overflow: hidden; color: var(--ink-soft); font-size: 10px; font-weight: 730; text-overflow: ellipsis; white-space: nowrap; }
 .shift-meta, .job-meta { overflow: hidden; color: var(--muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }

@@ -317,6 +317,19 @@ test('Home is a task-oriented launchpad for shifts, jobs due soon, and ledger wo
   assert.match(ledger, /requestedEmployeeId/);
 });
 
+test('Home Clock Out All binds in render scope and persists active shifts through the store batch API', () => {
+  const script = readProjectFile('scripts', 'home.js');
+  const overviewStart = script.indexOf('function renderOverview()');
+  const overviewEnd = script.indexOf('function renderPlannedJobs()', overviewStart);
+  assert.ok(overviewStart >= 0 && overviewEnd > overviewStart, 'expected a Home overview render function');
+  const overview = script.slice(overviewStart, overviewEnd);
+  assert.match(overview, /clockOutAllBtn\.addEventListener\('click'/);
+  assert.match(overview, /await store\.saveShifts\(activeShifts\)/);
+  assert.doesNotMatch(overview, /shift\.saveShift\(/);
+  assert.match(overview, /previousStates\.forEach/);
+  assert.doesNotMatch(script.slice(overviewEnd), /\bclockOutAllBtn\b/);
+});
+
 test('Admin Settings manages the shared daily quote list displayed on Home', () => {
   const adminMarkup = readProjectFile('html', 'admin-settings.html');
   const adminScript = readProjectFile('scripts', 'admin.js');

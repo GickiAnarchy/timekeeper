@@ -133,20 +133,52 @@ document.addEventListener('DOMContentLoaded', async () => {
       activeList.appendChild(item);
     });
     
+    // Create and wire the bulk action in the same render scope so its button reference stays valid.
+    const clockOutAllAction = makeElement('li', 'clock-out-all-action');
     const clockOutAllBtn = document.createElement('button');
     clockOutAllBtn.textContent = "Clock Out All";
-    
-    activeList.appendChild(clockOutAllBtn);
-  }
-  
-  clockOutAllBtn?.addEventListener('click', async () => {
-    const activeShifts = store.shifts.filter(isActive).sort((a, b) => (validDate(a.clockInTime)?.getTime() || 0) - (validDate(b.clockInTime)?.getTime() || 0));
-    activeShifts.forEach(shift => {
-      shift.stopShift();
-      shift.saveShift(shift);
-      console.log(`shift id: ${shift.id} is saved`);
+    clockOutAllBtn.type = 'button';
+    clockOutAllBtn.className = 'clock-out-all-btn';
+    clockOutAllBtn.addEventListener('click', async () => {
+      const activeShifts = store.shifts.filter(isActive).sort((a, b) =>
+        (validDate(a.clockInTime)?.getTime() || 0) - (validDate(b.clockInTime)?.getTime() || 0));
+      if (activeShifts.length === 0) {
+        renderOverview();
+        return;
+      }
+
+      clockOutAllAction.querySelector('.clock-out-all-error')?.remove();
+      const previousStates = activeShifts.map(shift => ({
+        shift,
+        clockOutTime: shift.clockOutTime,
+        breaks: shift.breaks.map(pause => ({ ...pause }))
+      }));
+      clockOutAllBtn.disabled = true;
+      clockOutAllBtn.textContent = 'Clocking out…';
+
+      try {
+        activeShifts.forEach(shift => shift.stopShift());
+        // Save every clock-out together so one failed write cannot leave only part of the crew updated.
+        await store.saveShifts(activeShifts);
+      } catch (error) {
+        previousStates.forEach(({ shift, clockOutTime, breaks }) => {
+          shift.clockOutTime = clockOutTime;
+          shift.breaks = breaks;
+        });
+        console.error('Unable to clock out all active shifts:', error);
+        clockOutAllBtn.disabled = false;
+        clockOutAllBtn.textContent = 'Clock Out All';
+        const saveError = makeElement('small', 'clock-out-all-error', 'Unable to clock out all shifts. Please try again.');
+        saveError.setAttribute('role', 'alert');
+        clockOutAllAction.appendChild(saveError);
+        return;
+      }
+
+      renderOverview();
     });
-  });
+    clockOutAllAction.appendChild(clockOutAllBtn);
+    activeList.appendChild(clockOutAllAction);
+  }
   
   function renderPlannedJobs() {
     upcomingList.replaceChildren();
