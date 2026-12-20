@@ -283,7 +283,7 @@ export class WorkShift {
     }, 0);
   }
   
-  startShift(clockInTime = roundTo15Minutes()) {
+  startShift(clockInTime = roundDown15Minutes()) {
     this.clockInTime = clockInTime;
     this.clockOutTime = null;
   }
