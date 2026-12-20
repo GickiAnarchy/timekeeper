@@ -152,6 +152,19 @@ body.app-body.keyboard-open {
   font-size: 11px;
 }
 
+/* Decorative only; theme variables recolor the horizontal streak with each palette. */
+.nav-accent {
+  flex: 1 1 auto;
+  min-width: 16px;
+  height: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  box-shadow: 0 0 0 3px var(--green-soft), 0 2px 10px rgba(31, 78, 51, .2);
+  background: linear-gradient(90deg, var(--green), var(--green-deep));
+}
+
 .color-text {
   font-size: 3rem;
   font-weight: bold;
@@ -176,18 +189,12 @@ body.app-body.keyboard-open {
   color: transparent;
 
   /* 3. Slowly animate the gradient position */
-  animation: shiftGradient 8s ease infinite;
+  animation: shiftGradient 11s ease infinite;
 }
 
 @keyframes shiftGradient {
   0%   { background-position: 0% 50%;}
-  20% { filter: invert(0);}
-  25% { filter: invert(1);}
-  27% { filter: invert(0);}
   50%  { background-position: 100% 50%; }
-  65% { filter: invert(0);}
-  70% { filter: invert(1);}
-  72% { filter: invert(0);}
   100% { background-position: 0% 50%; }
 }
 
@@ -463,19 +470,6 @@ body.app-body.keyboard-open {
   gap: 12px;
   min-width: 0;
   flex: 1;
-}
-
-/* Decorative only; theme variables recolor the horizontal streak with each palette. */
-.nav-accent {
-  flex: 1 1 auto;
-  min-width: 16px;
-  height: 6px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--green), var(--green-deep));
-  box-shadow: 0 0 0 3px var(--green-soft), 0 2px 10px rgba(31, 78, 51, .2);
 }
 
 .home-card::after {

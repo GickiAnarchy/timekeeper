@@ -4,7 +4,7 @@ html {}
 
 body {
   background-color: #000000;
-  background-image: url('../brb.png');
+  background-image: url('../imgs/brb.png');
   background-repeat: no-repeat;
   background-attachment: fixed;
   background-position: 50% 50%;
