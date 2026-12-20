@@ -294,6 +294,9 @@ export class WorkShift {
       this.stopBreak();
     }
     this.clockOutTime = roundTo15Minutes();
+    if (this.clockInTime === this.clockOutTime) {
+      this.clockOutTime += 1;
+    }
   }
   
   addNote(newnote) {
