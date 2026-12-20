@@ -77,11 +77,12 @@ function shiftId(value, label) {
 }
 
 export function validateShiftTimeRange(clockInTime, clockOutTime, isNotWork = false) {
+  let start = validShiftDate(clockInTime);
+  let end = validShiftDate(clockOutTime);
   if (clockInTime === clockOutTime) {
-    clockOutTime === roundUp15Minutes(clockOutTime);
+    let eend = roundUp15Minutes(clockOutTime);
+    end = validShiftDate(eend);
   }
-  const start = validShiftDate(clockInTime);
-  const end = validShiftDate(clockOutTime);
   if (!start || !end) throw new Error('Please provide valid start and end times.');
   // Non-work records may use one timestamp for both fields, but never reversed times.
   if (start.getTime() === end.getTime()) {
