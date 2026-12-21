@@ -422,14 +422,8 @@ export class Ledger {
   }
   
   getTotal() {
-    return this.entries.reduce((total, { type = '', amount = 0 }) => {
-      const entryType = type.toLowerCase();
-      const amt = Number(amount) || 0;
-      
-      if (entryType === 'normal' || entryType === 'general') return total + amt;
-      if (entryType === 'advance' || entryType == 'adjustment') return total - amt;
-      return total;
-    }, 0);
+    // Keep model totals aligned with the same cents-based sign rule used by ledger views and archives.
+    return ledgerBalanceCents(this.entries) / 100;
   }
   
   getHours() {

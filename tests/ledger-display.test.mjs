@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { signedLedgerAmount } from '../scripts/domain.mjs';
 
 const ledgerSource = readFileSync(new URL('../scripts/ledger.js', import.meta.url), 'utf8');
 const labelSection = ledgerSource.match(/\/\/ LEDGER DISPLAY LABEL HELPER\n([\s\S]*?)\n\/\/ END LEDGER DISPLAY LABEL HELPER/);
@@ -8,7 +9,10 @@ assert.ok(labelSection, 'display label helper should stay in ledger.js');
 const ledgerItemLabel = new Function(`${labelSection[1]}\nreturn ledgerItemLabel;`)();
 const csvSection = ledgerSource.match(/\/\/ LEDGER CSV EXPORT HELPER\n([\s\S]*?)\n\/\/ END LEDGER CSV EXPORT HELPER/);
 assert.ok(csvSection, 'CSV export helper should stay in ledger.js');
-const { formatLedgerCsv, createLedgerCsvBlob, createLedgerWorkbookBlob } = new Function(`${csvSection[1]}\nreturn { formatLedgerCsv, createLedgerCsvBlob, createLedgerWorkbookBlob };`)();
+const { formatLedgerCsv, createLedgerCsvBlob, createLedgerWorkbookBlob } = new Function('signedLedgerAmount', `${csvSection[1]}\nreturn { formatLedgerCsv, createLedgerCsvBlob, createLedgerWorkbookBlob };`)(signedLedgerAmount);
+const printSection = ledgerSource.match(/\/\/ LEDGER PRINT STATEMENT HELPER\n([\s\S]*?)\n\/\/ END LEDGER PRINT STATEMENT HELPER/);
+assert.ok(printSection, 'print statement helper should stay in ledger.js');
+const { createLedgerPrintDocument } = new Function('signedLedgerAmount', `${printSection[1]}\nreturn { createLedgerPrintDocument };`)(signedLedgerAmount);
 
 
 function crc32ForTest(bytes) {
@@ -101,6 +105,41 @@ test('ledger CSV includes spreadsheet columns, readable entries, signed advances
   assert.match(csv, /"Alex Example","2026-11-03","Cash advance","Advance","0\.00","-25\.00","Fuel, ""reimbursement"""\r\n/);
   assert.match(csv, /"","","Balance","","","125\.50",""\r\n/);
   assert.match(csv, /"","","Total hours","","8\.25","",""\r\n/);
+});
+
+test('ledger CSV and XLSX export adjustments as negative amounts', async () => {
+  const data = {
+    owner: 'Alex Example', total: -12.5, totalHours: 4,
+    entries: [{ itemLabel: 'Ledger adjustment', date: '2026-11-05', type: 'adjustment', hours: 0, amount: 12.5, notes: 'Correction' }]
+  };
+  const csv = formatLedgerCsv(data);
+  assert.match(csv, /"Alex Example","2026-11-05","Ledger adjustment","Adjustment","0\.00","-12\.50","Correction"/);
+  assert.match(csv, /"","","Balance","","","-12\.50",""/);
+
+  const files = readStoredZip(new Uint8Array(await createLedgerWorkbookBlob(data).arrayBuffer()));
+  const sheet = new TextDecoder().decode(files.get('xl/worksheets/sheet1.xml'));
+  assert.match(sheet, /<c r="F2" s="1"><v>-12\.50<\/v><\/c>/);
+  assert.match(sheet, /<c r="F3" s="1"><v>-12\.50<\/v><\/c>/);
+});
+
+test('PDF statement is polished, repeats headers, numbers pages where supported, and escapes saved text', () => {
+  const html = createLedgerPrintDocument({
+    owner: 'Alex <Example>', total: -12.5, totalHours: 4,
+    statementDate: new Date('2026-12-20T12:00:00Z'),
+    entries: [{ itemLabel: 'Ledger adjustment', date: '2026-11-05', type: 'adjustment', hours: 0, amount: 12.5, notes: '<script>alert(1)</script>' }]
+  });
+  assert.match(html, /Ledger Statement/);
+  assert.match(html, /Alex &lt;Example&gt;/);
+  assert.match(html, /Balance[\s\S]*?−\$12\.50/);
+  assert.match(html, /Total hours[\s\S]*?4\.00/);
+  assert.match(html, /Statement date/);
+  assert.match(html, /type-adjustment/);
+  assert.match(html, /amount-negative/);
+  assert.match(html, /−\$12\.50/);
+  assert.match(html, /thead \{ display: table-header-group; \}/);
+  assert.match(html, /counter\(page\)[\s\S]*counter\(pages\)/);
+  assert.doesNotMatch(html, /<script>alert\(1\)<\/script>/);
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
 });
 
 test('ledger CSV includes a zeroed summary when there are no unassigned legacy entries', () => {
@@ -209,8 +248,9 @@ test('ledger export wiring preserves XLSX by default and cannot break startup wi
   assert.match(ledgerSource, /function formatLedgerCsv/);
   assert.match(ledgerSource, /downloadLedgerButton\?\.addEventListener\('click'/);
   assert.match(ledgerSource, /downloadFormat\?\.addEventListener/);
-  assert.match(ledgerSource, /const format = downloadFormat\?\.value === 'csv' \? 'csv' : 'xlsx'/);
+  assert.match(ledgerSource, /const format = \['csv', 'pdf'\]\.includes\(downloadFormat\?\.value\)/);
   assert.match(ledgerSource, /createLedgerWorkbookBlob\(exportData\)/);
   assert.match(ledgerSource, /createLedgerCsvBlob\(formatLedgerCsv\(exportData\)\)/);
+  assert.match(ledgerSource, /openLedgerPrintWindow\(exportData\)/);
   assert.match(ledgerSource, /downloadLedgerButton && \(downloadLedgerButton\.disabled = true\)/);
 });

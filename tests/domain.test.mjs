@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   actualShiftHours,
   ledgerBalanceCents,
+  signedLedgerAmount,
   makeShiftLedgerEntryData,
   makeShiftInvoiceLine,
   plannedDateStatus,
@@ -67,16 +68,19 @@ test('ledger hour totals exclude advances and ignore invalid hour values', () =>
   ]), 5.5);
 });
 
-test('ledger balances are calculated in integer cents using existing credit and advance signs', () => {
+test('ledger balances are calculated in integer cents with adjustments and advances as deductions', () => {
   assert.equal(ledgerBalanceCents([
     { type: 'normal', amount: 10.10 },
     { type: 'general', amount: 2.25 },
-    { type: 'advance', amount: 12.35 }
-  ]), 0);
+    { type: 'advance', amount: 12.35 },
+    { type: 'adjustment', amount: 1.00 }
+  ]), -100);
   assert.equal(ledgerBalanceCents([
     { type: 'normal', amount: 0.1 },
     { type: 'advance', amount: 0.09 }
   ]), 1);
+  assert.equal(ledgerBalanceCents([{ type: 'adjustment', amount: 8.5 }]), -850);
+  assert.equal(signedLedgerAmount({ type: 'adjustment', amount: -8.5 }), -8.5);
 });
 
 test('saved non-work shifts may use equal times while work shifts still need positive duration', () => {

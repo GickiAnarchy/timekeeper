@@ -30,12 +30,13 @@
             <select id="ledger-download-format">
               <option value="xlsx" selected>Spreadsheet (.xlsx)</option>
               <option value="csv">CSV (.csv)</option>
+              <option value="pdf">PDF statement</option>
             </select>
           </label>
-          <button id="download-ledger-btn" class="download-ledger-btn" type="button" aria-label="Download ledger for Google Sheets or Excel" title="Spreadsheet (.xlsx) avoids CSV text-encoding detection" disabled>Download spreadsheet</button>
+          <button id="download-ledger-btn" class="download-ledger-btn" type="button" aria-label="Download ledger for Google Sheets or Excel" title="Choose PDF statement to print or save a polished ledger PDF" disabled>Download spreadsheet</button>
         </div>
       </div>
-      <p class="ledger-csv-help">Recommended for Google Sheets: Spreadsheet (.xlsx). CSV is available for other tools.</p>
+      <p class="ledger-csv-help">Choose PDF statement for a polished, print-ready copy; the print dialog can save it as a PDF. Use XLSX or CSV for spreadsheet data.</p>
     </section>
 
     <section class="ledger-add-actions" aria-label="Add ledger items">
@@ -183,6 +184,7 @@
               <option value="normal">Normal pay</option>
               <option value="advance">Advance</option>
               <option value="general">Other credit</option>
+              <option value="adjustment">Adjustment</option>
             </select>
           </label>
           <label for="edit-ledger-hours">Hours

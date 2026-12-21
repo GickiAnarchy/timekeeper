@@ -37,6 +37,7 @@ th { font-size: 10px; font-weight: 750; letter-spacing: .07em; text-transform: u
 #ledger-table .table-sort-button { min-height: 30px; }
 tbody tr:hover { background: var(--surface-hover); }
 .advance-amount { color: var(--red); font-weight: 700; }
+.adjustment-amount { color: #805100; font-weight: 800; text-decoration: underline dotted; text-underline-offset: 2px; }
 .ledger-item-cell { max-width: 260px; color: var(--ink-soft); font-weight: 650; overflow-wrap: anywhere; }
 tfoot td { color: var(--ink-soft); background: var(--surface-muted); font-weight: 700; }
 .ledger-archive-notice, .ledger-archive-link { width: min(100%, 1060px); margin: 0 auto; color: var(--muted); font-size: 11px; }

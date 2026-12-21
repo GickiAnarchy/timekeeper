@@ -106,6 +106,18 @@ test('employee ledger can add completed shifts and offer adjustments to the new 
   assert.match(domain, /sourceShiftId: String\(shiftId\)/);
 });
 
+test('employee ledger offers a printable PDF statement and preserves adjustment type in edits', () => {
+  const markup = readProjectFile('html', 'payledger.html');
+  const script = readProjectFile('scripts', 'ledger.js');
+  const domain = readProjectFile('scripts', 'domain.mjs');
+  assert.match(markup, /option value="pdf">PDF statement/);
+  assert.match(markup, /id="edit-ledger-type"[\s\S]*?option value="adjustment">Adjustment/);
+  assert.match(script, /openLedgerPrintWindow\(exportData\)/);
+  assert.match(script, /thead \{ display: table-header-group; \}/);
+  assert.match(script, /counter\(page\)/);
+  assert.match(domain, /type === 'advance' \|\| type === 'adjustment'/);
+});
+
 test('shift edits allow equal times only for non-work records and retain strict work validation', () => {
   const model = readProjectFile('scripts', 'models.js');
   const domain = readProjectFile('scripts', 'domain.mjs');

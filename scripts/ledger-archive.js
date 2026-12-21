@@ -1,4 +1,5 @@
 import { store } from './models.js';
+import { signedLedgerAmount } from './domain.mjs';
 
 function formatDate(value) {
   const date = value ? new Date(value) : null;
@@ -6,10 +7,8 @@ function formatDate(value) {
 }
 
 function formatAmount(entry) {
-  const amount = Number(entry.amount || 0);
-  return String(entry.type || '').toLowerCase() === 'advance'
-    ? `-$${Math.abs(amount).toFixed(2)}`
-    : `$${amount.toFixed(2)}`;
+  const amount = signedLedgerAmount(entry);
+  return `${amount < 0 ? '-' : ''}$${Math.abs(amount).toFixed(2)}`;
 }
 
 function element(tag, className, text) {

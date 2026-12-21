@@ -3,7 +3,7 @@ import {
   populateEmployeeDropdowns,
   compareByFirstName
 } from './models.js';
-import { sortLedgerEntriesByDate, sumLedgerHours } from './domain.mjs';
+import { sortLedgerEntriesByDate, sumLedgerHours, ledgerBalanceCents, signedLedgerAmount } from './domain.mjs';
 import { initializeTableSorting, sortTableRows } from './table-sort.mjs';
 import { calendarDateKey, setupCalendarDisplay } from './calendar-view.mjs';
 
@@ -93,8 +93,7 @@ function buildLedgerRows({ owner, entries, total, totalHours }) {
     else if (type === 'advance') typeLabel = 'Advance';
     else if (type === 'general') typeLabel = 'Other credit';
     else if (type) typeLabel = type.charAt(0).toUpperCase() + type.slice(1);
-    const amount = Number(entry.amount || 0);
-    const signedAmount = type === 'advance' ? -Math.abs(amount) : amount;
+    const signedAmount = signedLedgerAmount(entry);
     rows.push({
       values: [owner, entry.date || '', entry.itemLabel || 'Ledger item', typeLabel, Number(entry.hours || 0), signedAmount, String(entry.notes || '').trim()],
       types: ['text', 'text', 'text', 'text', 'number', 'number', 'text']
@@ -187,6 +186,106 @@ function createLedgerWorkbookBlob(data) {
   return zipStored(files);
 }
 // END LEDGER CSV EXPORT HELPER
+
+// Keep PDF statements isolated from the app's navigation and format user data as text, not markup.
+// LEDGER PRINT STATEMENT HELPER
+function escapePrintHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, character => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[character]);
+}
+
+function formatPrintMoney(value) {
+  const amount = Number(value || 0);
+  if (!Number.isFinite(amount)) return '$0.00';
+  return `${amount < 0 ? '−' : ''}$${Math.abs(amount).toFixed(2)}`;
+}
+
+function createLedgerPrintDocument({ owner, entries = [], total = 0, totalHours = 0, statementDate = new Date() }) {
+  const safeOwner = escapePrintHtml(owner || 'Employee ledger');
+  const parsedDate = statementDate instanceof Date ? statementDate : new Date(statementDate);
+  const dateLabel = Number.isNaN(parsedDate.getTime())
+    ? 'Unknown date'
+    : parsedDate.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+  const safeDate = escapePrintHtml(dateLabel);
+  const safeTitle = escapePrintHtml(`Ledger Statement - ${owner || 'Employee'} - ${dateLabel}`);
+  const safeHours = Number.isFinite(Number(totalHours)) ? Number(totalHours).toFixed(2) : '0.00';
+  const rowMarkup = entries.length ? entries.map(entry => {
+    const type = String(entry.type || '').toLowerCase();
+    const typeLabel = entry.sourceShiftId && type === 'normal'
+      ? 'Shift pay' : type ? type.charAt(0).toUpperCase() + type.slice(1) : 'Unspecified';
+    const typeClass = type === 'adjustment' ? 'type-adjustment' : type === 'advance' ? 'type-advance' : 'type-standard';
+    const rowClass = type === 'adjustment' ? 'is-adjustment' : type === 'advance' ? 'is-advance' : '';
+    const signedAmount = signedLedgerAmount(entry);
+    const amountClass = signedAmount < 0 ? 'amount-negative' : 'amount-positive';
+    const hours = Number(entry.hours || 0);
+    return `<tr class="${rowClass}"><td>${escapePrintHtml(entry.date || 'Undated')}</td><td>${escapePrintHtml(entry.itemLabel || 'Ledger item')}</td><td><span class="type-pill ${typeClass}">${escapePrintHtml(typeLabel)}</span></td><td class="numeric">${Number.isFinite(hours) ? hours.toFixed(2) : '0.00'}</td><td class="numeric ${amountClass}">${formatPrintMoney(signedAmount)}</td><td class="notes">${escapePrintHtml(String(entry.notes || '').trim()) || '—'}</td></tr>`;
+  }).join('') : '<tr><td class="empty-row" colspan="6">No ledger entries for this employee yet.</td></tr>';
+
+  return `<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${safeTitle}</title>
+<style>
+@page { size: letter portrait; margin: 0.62in 0.5in 0.72in; @bottom-right { content: "Page " counter(page) " of " counter(pages); color: #66756c; font: 8pt Arial, sans-serif; } }
+* { box-sizing: border-box; }
+body { margin: 0; color: #17231b; background: #f3f6f3; font: 10pt/1.45 Arial, Helvetica, sans-serif; }
+.screen-only { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px max(18px, calc((100% - 1000px) / 2)); color: #34463a; background: #e8efe9; }
+.screen-only p { margin: 0; font-size: 9pt; }
+.screen-only button { min-height: 38px; padding: 0 14px; color: #fff; background: #247044; border: 0; border-radius: 8px; cursor: pointer; font: 700 9pt Arial, sans-serif; }
+.screen-only button.secondary { color: #25372b; background: #fff; border: 1px solid #c8d4ca; }
+main { max-width: 1000px; margin: 28px auto; padding: 34px; background: #fff; border: 1px solid #dce4dd; border-radius: 16px; }
+.statement-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding-bottom: 22px; border-bottom: 2px solid #247044; }
+.eyebrow { margin: 0 0 6px; color: #247044; font-size: 8pt; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+h1 { margin: 0; font-size: 23pt; letter-spacing: -.04em; }
+.employee-name { margin: 5px 0 0; color: #536259; font-size: 12pt; }
+.statement-date { display: grid; gap: 4px; min-width: 130px; padding: 10px 12px; background: #f3f6f3; border-radius: 10px; }
+.statement-date span, .summary-card span { color: #637169; font-size: 8pt; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.statement-date strong { font-size: 10pt; }
+.summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 20px 0 24px; }
+.summary-card { display: grid; gap: 5px; padding: 13px 15px; background: #f5f8f5; border: 1px solid #dfe8e0; border-radius: 11px; }
+.summary-card strong { font-size: 17pt; font-variant-numeric: tabular-nums; }
+.summary-card.balance-negative strong { color: #a63232; }
+.summary-card.balance-positive strong { color: #247044; }
+h2 { margin: 0 0 10px; font-size: 12pt; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+col.date { width: 13%; } col.item { width: 19%; } col.type { width: 14%; } col.hours { width: 10%; } col.amount { width: 15%; } col.notes { width: 29%; }
+thead { display: table-header-group; }
+th { padding: 8px 7px; color: #fff; background: #285a3c; font-size: 7.5pt; letter-spacing: .06em; text-align: left; text-transform: uppercase; }
+td { padding: 8px 7px; vertical-align: top; border-bottom: 1px solid #e4e9e5; overflow-wrap: anywhere; }
+tr { break-inside: avoid; page-break-inside: avoid; }
+tbody tr:nth-child(even) { background: #f8faf8; }
+tbody tr.is-adjustment { background: #fff8e9; }
+.type-pill { display: inline-block; padding: 3px 6px; border-radius: 999px; font-size: 7.5pt; font-weight: 700; }
+.type-standard { color: #355340; background: #eaf2ec; }
+.type-advance { color: #972e2e; background: #fbeaea; }
+.type-adjustment { color: #805100; background: #ffedc2; }
+.numeric { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.amount-negative { color: #a63232; font-weight: 700; }
+.amount-positive { color: #247044; font-weight: 700; }
+.notes { color: #536259; white-space: pre-wrap; }
+.empty-row { padding: 22px 8px; color: #637169; text-align: center; }
+.statement-footer { margin: 17px 0 0; color: #68766e; font-size: 8pt; }
+@media print { body { background: #fff; } .screen-only { display: none !important; } main { max-width: none; margin: 0; padding: 0; border: 0; border-radius: 0; } .statement-heading, .summary { break-inside: avoid; } th, .type-pill, .summary-card { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+@media screen and (max-width: 700px) { .screen-only { align-items: flex-start; flex-direction: column; padding: 12px; } main { margin: 12px; padding: 18px; } .statement-heading { flex-direction: column; } .summary { grid-template-columns: 1fr; } table { min-width: 780px; } .table-wrap { overflow-x: auto; } }
+</style></head><body>
+<div class="screen-only"><p>Page numbers appear in supported browsers. Otherwise, enable “Headers and footers” in the print dialog.</p><div><button type="button" id="print-again">Print / Save PDF</button> <button class="secondary" type="button" id="close-preview">Close preview</button></div></div>
+<main><header class="statement-heading"><div><p class="eyebrow">Timekeeper · Employee Ledger</p><h1>Ledger Statement</h1><p class="employee-name">${safeOwner}</p></div><div class="statement-date"><span>Statement date</span><strong>${safeDate}</strong></div></header>
+<section class="summary" aria-label="Ledger summary"><div class="summary-card ${Number(total) < 0 ? 'balance-negative' : 'balance-positive'}"><span>Balance</span><strong>${formatPrintMoney(total)}</strong></div><div class="summary-card"><span>Total hours</span><strong>${safeHours}</strong></div><div class="summary-card"><span>Entries</span><strong>${entries.length}</strong></div></section>
+<h2>Ledger entries</h2><div class="table-wrap"><table aria-label="Employee ledger entries"><colgroup><col class="date"><col class="item"><col class="type"><col class="hours"><col class="amount"><col class="notes"></colgroup><thead><tr><th>Date</th><th>Entry</th><th>Type</th><th class="numeric">Hours</th><th class="numeric">Amount</th><th>Notes</th></tr></thead><tbody>${rowMarkup}</tbody></table></div>
+<p class="statement-footer">Prepared from the selected employee ledger. Advances and adjustments are shown as deductions.</p></main>
+<script>document.getElementById('print-again').addEventListener('click', () => window.print()); document.getElementById('close-preview').addEventListener('click', () => window.close()); window.addEventListener('load', () => window.setTimeout(() => { window.focus(); window.print(); }, 150));</script>
+</body></html>`;
+}
+
+function openLedgerPrintWindow(data) {
+  const statementWindow = window.open('', '_blank');
+  if (!statementWindow) return false;
+  statementWindow.opener = null;
+  statementWindow.document.open();
+  statementWindow.document.write(createLedgerPrintDocument(data));
+  statementWindow.document.close();
+  return true;
+}
+// END LEDGER PRINT STATEMENT HELPER
 
 function ledgerDownloadFilename(owner, format = 'xlsx', date = new Date()) {
   const safeOwner = String(owner || 'ledger')
@@ -334,10 +433,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           case 'date': return entry.date;
           case 'type': return entry.type;
           case 'hours': return entry.hours;
-          case 'amount': {
-            const amount = Number(entry.amount || 0);
-            return String(entry.type || '').toLowerCase() === 'advance' ? -Math.abs(amount) : amount;
-          }
+          case 'amount': return signedLedgerAmount(entry);
           case 'notes': return entry.notes;
           default: return '';
         }
@@ -383,14 +479,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  function signedLedgerAmount(entry) {
-    const amount = Number(entry.amount || 0);
-    return String(entry.type || '').toLowerCase() === 'advance' ? -amount : amount;
-  }
-
   function formatSignedLedgerAmount(amount) {
     if (!amount) return '$0.00';
     return `${amount < 0 ? '−' : '+'}$${Math.abs(amount).toFixed(2)}`;
+  }
+
+  function formatLedgerBalance(amount) {
+    return `${amount < 0 ? '−' : ''}$${Math.abs(amount).toFixed(2)}`;
   }
 
   function createLedgerCalendarCard(entry) {
@@ -404,7 +499,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const heading = makeElement('div', 'ledger-calendar-entry-heading');
     heading.append(
       makeElement('h4', '', itemLabel),
-      makeElement('strong', type === 'advance' ? 'advance-amount' : '', `${signedAmount < 0 ? '−' : ''}$${Math.abs(signedAmount).toFixed(2)}`)
+      makeElement('strong', type === 'adjustment' ? 'adjustment-amount' : type === 'advance' ? 'advance-amount' : '', `${signedAmount < 0 ? '−' : ''}$${Math.abs(signedAmount).toFixed(2)}`)
     );
     card.append(heading, makeElement('p', 'ledger-calendar-entry-type', `${entry.date || 'Undated'} · ${typeLabel}`));
     const fields = makeElement('dl', 'ledger-calendar-fields');
@@ -435,8 +530,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
     });
     const currentEntries = allEntries || [];
-    const balance = currentEntries.reduce((sum, entry) => sum + signedLedgerAmount(entry), 0);
-    ledgerCalendarBalance.textContent = `$${balance.toFixed(2)}`;
+    const balance = ledgerBalanceCents(currentEntries) / 100;
+    ledgerCalendarBalance.textContent = formatLedgerBalance(balance);
     ledgerCalendarHours.textContent = `${sumLedgerHours(currentEntries).toFixed(2)} h`;
 
     ledgerCalendarDayList.replaceChildren();
@@ -470,7 +565,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     getRecords: () => ledgerFilter.value ? filteredEntries() : [],
     getDate: entry => entry.date,
     getSummary: entries => {
-      const net = entries.reduce((sum, entry) => sum + signedLedgerAmount(entry), 0);
+      const net = ledgerBalanceCents(entries) / 100;
       return `${entries.length} entr${entries.length === 1 ? 'y' : 'ies'} · ${formatSignedLedgerAmount(net)}`;
     },
     renderSelectedDay: renderLedgerCalendarDay
@@ -516,17 +611,16 @@ document.addEventListener('DOMContentLoaded', async () => {
       entries.forEach(entry => {
         const row = document.createElement('tr');
         const type = String(entry.type || '').toLowerCase();
-        const amount = Number(entry.amount || 0);
+        const signedAmount = signedLedgerAmount(entry);
         const typeLabel = entry.sourceShiftId && type === 'normal'
           ? 'Shift pay'
           : type ? type.charAt(0).toUpperCase() + type.slice(1) : '';
         const itemLabel = ledgerItemLabel(entry, store.shifts);
         const itemActionLabel = `${itemLabel}${entry.date ? `, ${entry.date}` : ''}`;
-        const amountText = type === 'advance'
-          ? `-$${Math.abs(amount).toFixed(2)}`
-          : `$${amount.toFixed(2)}`;
+        const amountText = `${signedAmount < 0 ? '-' : ''}$${Math.abs(signedAmount).toFixed(2)}`;
         const amountCell = makeCell(amountText);
         if (type === 'advance') amountCell.classList.add('advance-amount');
+        if (type === 'adjustment') amountCell.classList.add('adjustment-amount');
         const itemCell = makeCell(itemLabel);
         itemCell.classList.add('ledger-item-cell');
         row.append(
@@ -589,11 +683,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
     }
 
-    const total = entries.reduce((sum, entry) => {
-      const amount = Number(entry.amount || 0);
-      return sum + (String(entry.type || '').toLowerCase() === 'advance' ? -amount : amount);
-    }, 0);
-    const balanceText = `$${total.toFixed(2)}`;
+    const total = ledgerBalanceCents(entries) / 100;
+    const balanceText = formatLedgerBalance(total);
     totalRow.innerHTML = `<strong>Balance: ${balanceText}</strong>`;
     mobileBalance.textContent = balanceText;
     const totalHours = sumLedgerHours(entries);
@@ -603,18 +694,23 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function updateDownloadButton() {
-    if (downloadLedgerButton) downloadLedgerButton.textContent = downloadFormat?.value === 'csv'
-      ? 'Download CSV' : 'Download spreadsheet';
+    if (!downloadLedgerButton) return;
+    const format = downloadFormat?.value || 'xlsx';
+    downloadLedgerButton.textContent = format === 'pdf'
+      ? 'Print / Save PDF' : format === 'csv' ? 'Download CSV' : 'Download spreadsheet';
+    downloadLedgerButton.title = format === 'pdf'
+      ? 'Open a polished ledger statement and print or save as PDF'
+      : format === 'csv' ? 'Download the ledger as UTF-8 CSV' : 'Download the ledger as an XLSX spreadsheet';
+    downloadLedgerButton.setAttribute('aria-label', format === 'pdf'
+      ? 'Print or save employee ledger statement as PDF'
+      : 'Download employee ledger for Google Sheets or Excel');
   }
   downloadFormat?.addEventListener('change', updateDownloadButton);
   updateDownloadButton();
   downloadLedgerButton?.addEventListener('click', () => {
     if (!ledgerFilter.value) return;
     const entries = filteredEntries();
-    const total = entries.reduce((sum, entry) => {
-      const amount = Number(entry.amount || 0);
-      return sum + (String(entry.type || '').toLowerCase() === 'advance' ? -amount : amount);
-    }, 0);
+    const total = ledgerBalanceCents(entries) / 100;
     const totalHours = sumLedgerHours(entries);
     const owner = store.employees.get(ledgerFilter.value)?.name
       || (ledgerFilter.value === 'unassigned' ? 'Unassigned legacy entries' : ledgerOwner.textContent || 'Selected ledger');
@@ -624,7 +720,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       total,
       totalHours
     };
-    const format = downloadFormat?.value === 'csv' ? 'csv' : 'xlsx';
+    const format = ['csv', 'pdf'].includes(downloadFormat?.value) ? downloadFormat.value : 'xlsx';
+    if (format === 'pdf') {
+      if (!openLedgerPrintWindow(exportData)) {
+        ledgerEntryStatus.textContent = 'Allow pop-ups to open the print-ready ledger statement.';
+      }
+      return;
+    }
     const blob = format === 'csv'
       ? createLedgerCsvBlob(formatLedgerCsv(exportData))
       : createLedgerWorkbookBlob(exportData);

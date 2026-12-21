@@ -40,13 +40,17 @@ export function sumLedgerHours(entries = []) {
   }, 0);
 }
 
+// Ledger amounts are stored as positive magnitudes; deduction types supply their sign here.
+export function signedLedgerAmount(entry = {}) {
+  const amount = Number(entry?.amount || 0);
+  if (!Number.isFinite(amount)) return 0;
+  const type = String(entry?.type || '').toLowerCase();
+  return type === 'advance' || type === 'adjustment' ? -Math.abs(amount) : amount;
+}
+
 export function ledgerBalanceCents(entries = []) {
   return (Array.isArray(entries) ? entries : []).reduce((balance, entry) => {
-    const amount = Number(entry?.amount || 0);
-    if (!Number.isFinite(amount)) return balance;
-    const cents = Math.round(amount * 100);
-    const type = String(entry?.type || '').toLowerCase();
-    return balance + (type === 'advance' ? -cents : cents);
+    return balance + Math.round(signedLedgerAmount(entry) * 100);
   }, 0);
 }
 
