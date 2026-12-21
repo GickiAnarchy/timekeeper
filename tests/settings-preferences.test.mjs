@@ -12,6 +12,7 @@ assert.notEqual(blockStart, -1, 'appearance settings block should remain in sett
 assert.notEqual(blockEnd, -1, 'appearance settings block should end before backup controls');
 const appearanceSettingsSource = settingsSource.slice(blockStart, blockEnd);
 
+/* Models the subset of a select/radio control used by settings.js, including multiple change listeners. */
 function makeControl(value = '') {
   return {
     value,
@@ -25,12 +26,14 @@ function makeControl(value = '') {
   };
 }
 
+/* Dispatches the native-like change event used by the preference listeners. */
 function change(control) {
   for (const callback of control.listeners.get('change') || []) {
     callback({ type: 'change', target: control });
   }
 }
 
+/* Creates isolated browser-like globals so embedded messaging and standalone storage paths can be tested without a real DOM. */
 function createSettingsHarness({ embedded, failMessages = false }) {
   const themeSelect = makeControl('forest');
   const fontScaleInputs = ['1', '1.15', '1.3', '1.5'].map(makeControl);
@@ -124,6 +127,7 @@ const scaleContext = { WeakMap };
 vm.runInNewContext(`${scaleFunctionSource}\nthis.applyTextScaleToDocument = applyTextScaleToDocument;`, scaleContext);
 const applyTextScaleToDocument = scaleContext.applyTextScaleToDocument;
 
+/* Supplies inline-style and computed-style behavior for the shell scaling helper test. */
 function makeStyledElement(fontSize, lineHeight = 'normal') {
   const inlineValues = new Map();
   const inlinePriorities = new Map();

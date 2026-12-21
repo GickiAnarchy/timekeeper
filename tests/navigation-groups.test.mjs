@@ -1,3 +1,4 @@
+// These tests use small DOM-like stubs so navigation behavior can be verified in Node without a browser.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -9,6 +10,7 @@ import { setupNavigationGroups, setupNavigationPicker } from '../scripts/index.j
 const here = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(here, '..');
 
+// Minimal classList behavior needed by the shell's keyboard-layout assertions.
 class ClassList {
   #values;
   constructor(values = []) { this.#values = new Set(values); }
@@ -18,6 +20,8 @@ class ClassList {
   toggle(value, enabled) { if (enabled) this.add(value); else this.remove(value); return enabled; }
 }
 
+// A deliberately small element model: selectors, attributes, focus, and event listeners
+// mirror only the browser APIs exercised by the navigation modules.
 class StubElement {
   #listeners = new Map();
   constructor({ classes = [], attributes = {}, children = [] } = {}) {
@@ -55,9 +59,11 @@ class StubRoot extends StubElement {
   querySelectorAll(selector) { if (selector === '.nav-group') return this.children; return super.querySelectorAll(selector); }
 }
 
+// Propagate document ownership because picker focus and blur handling consult activeElement/defaultView.
 function setOwnerDocument(node, document) { node.ownerDocument = document; node.children.forEach(child => setOwnerDocument(child, document)); return node; }
 function event(type, extra = {}) { return { type, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, ...extra }; }
 
+// Build the same toggle/panel/link relationship as index.html, including initial hidden state.
 function makeGroup(name, { expanded = false } = {}) {
   const toggle = new StubElement({ classes: ['nav-group-toggle'], attributes: { 'aria-controls': `${name}-panel`, 'aria-expanded': String(expanded) } });
   const panel = new StubElement({ classes: ['nav-group-pages'], attributes: { id: `${name}-panel` } });
@@ -66,6 +72,7 @@ function makeGroup(name, { expanded = false } = {}) {
   return new StubElement({ classes: ['nav-group'], children: [toggle, panel] });
 }
 
+// Shared accordion fixture: one initially open Workspace group and two collapsed groups.
 function fixture() {
   const groups = [makeGroup('workspace', { expanded: true }), makeGroup('manage'), makeGroup('preferences')];
   const root = new StubRoot(groups);
@@ -111,6 +118,7 @@ test('reveal is inert for an unrelated button and does not steal focus or naviga
   reveal(new StubElement()); assert.equal(link.getAttribute('data-page'), page);
 });
 
+// Build a compact-picker fixture with a document/window stand-in for outside and blur events.
 function pickerFixture() {
   const document = new StubElement(); document.ownerDocument = document; document.defaultView = document; document.activeElement = null;
   const toggle = new StubElement({ classes: ['nav-picker-toggle'], attributes: { 'aria-expanded': 'true' } });
@@ -188,6 +196,8 @@ test('compact navigation styles and versioned assets are present', () => {
   assert.match(css, /@media[^{]*(?:max-width|min-width)[^{]*\{[\s\S]*?sidebar-nav/s);
 });
 
+// Assemble a full shell simulation, including route history and an iframe-like frame, so the
+// integration tests exercise boot, clicks, hash restoration, in-frame loads, and Back/Forward.
 function shellFixture(readyState = 'loading', initialHash = '') {
   const html = fs.readFileSync(path.join(projectRoot, 'index.html'), 'utf8'); const shell = fs.readFileSync(path.join(projectRoot, 'scripts/index.js'), 'utf8');
   const { root: nav, groups, toggles, panels } = fixture(); panels.forEach(panel => { panel.children = []; });

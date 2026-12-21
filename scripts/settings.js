@@ -7,6 +7,7 @@ const FONT_SCALE_KEY = 'timekeeper-font-scale';
 const themes = new Set(['forest', 'coastal', 'harvest', 'midnight', 'lavender', 'rose', 'slate', 'admin']);
 const fontScales = new Set([1, 1.15, 1.3, 1.5]);
 
+/* Applies only values from the allowlists to the controls. The shell calls this after a postMessage, while standalone pages call it after localStorage loading. */
 function applySettingsState(theme, fontScale) {
   if (themeSelect && themes.has(theme)) {
     themeSelect.value = theme;
@@ -17,6 +18,7 @@ function applySettingsState(theme, fontScale) {
   }
 }
 
+/* Loads appearance from same-origin storage when standalone; embedded settings instead ask the parent shell for its canonical state. */
 function requestSettingsState() {
   if (window.parent === window) {
     let theme = 'forest';
@@ -41,6 +43,7 @@ function requestSettingsState() {
   }
 }
 
+/* Reads the selected controls, persists valid values locally, applies the theme immediately, and notifies the parent shell when embedded. */
 function sendSettingsUpdate() {
   // Native change listeners receive an Event, not a theme string. Always read
   // the selected control, and keep appearance independent of the owner session.
@@ -91,6 +94,7 @@ const restoreBackupButton = document.getElementById('restore-backup-btn');
 const backupStatus = document.getElementById('backup-status');
 let pendingBackup = null;
 
+/* Waits for the shared store to initialize before enabling export. Any collection load failure keeps export disabled to avoid producing an incomplete full backup. */
 async function loadBackupWorkspace() {
   try {
     await store.ensureInitialized();
@@ -107,6 +111,7 @@ async function loadBackupWorkspace() {
   }
 }
 
+/* Exports the store's full versioned backup as a dated JSON download, revoking the temporary object URL afterward. */
 downloadBackupButton?.addEventListener('click', () => {
   try {
     if (store.loadFailures.length) throw new Error('The workspace did not finish loading; retry before exporting.');
@@ -124,6 +129,7 @@ downloadBackupButton?.addEventListener('click', () => {
   }
 });
 
+/* Parses and previews a selected backup without writing data; only a successful preview populates pendingBackup and enables restore. */
 backupFileInput?.addEventListener('change', async () => {
   pendingBackup = null;
   restoreBackupButton.disabled = true;
@@ -152,6 +158,7 @@ backupFileInput?.addEventListener('change', async () => {
   }
 });
 
+/* Confirms the replacement scope, performs the store's atomic restore, and reports reload or failure status while preserving the pending file on error. */
 restoreBackupButton?.addEventListener('click', async () => {
   if (!pendingBackup) return;
   const preview = store.previewFullBackup(pendingBackup);

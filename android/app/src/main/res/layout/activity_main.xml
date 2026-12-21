@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Root screen used by the native activity. Capacitor supplies the web
+    application inside the WebView; the coordinator root provides a full-screen
+    Android container if native overlays or plugin UI are added later.
+-->
 <androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -6,6 +11,7 @@
     android:layout_height="match_parent"
     tools:context=".MainActivity">
 
+    <!-- The WebView fills the activity and renders the bundled web UI. -->
     <WebView
         android:layout_width="match_parent"
         android:layout_height="match_parent" />

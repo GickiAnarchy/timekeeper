@@ -1,6 +1,19 @@
+// Firestore security policy for the app's document database.
+//
+// The rules deliberately keep reads public because the browser app reads shared
+// ledger and settings data without an authentication gate. Writes are public by
+// default for legacy collections, but the protected collection matches below
+// must be explicit: Firestore evaluates all matching allow statements, so a
+// broad allow cannot be used to deny a more specific path.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Centralizes the owner check used by each protected ledger collection.
+    // Input: the current Firestore request, including request.auth when the
+    // caller is signed in. Output: true only for the one approved Firebase
+    // Auth UID; an unauthenticated request has no auth object and fails closed.
+    // Call path: the write rules for ledgerRows, ledgerArchives, and
+    // ledgerArchiveRows call this helper before allowing a write.
     function isApprovedOwner() {
       return request.auth != null && request.auth.uid == 'N9fh9kr98neSYBSNdyDHBZn9IGv1';
     }
@@ -8,7 +21,9 @@ service cloud.firestore {
     // Keep reads public and preserve public writes outside the protected paths.
     // These collection exclusions are required because Firestore grants access
     // when any matching rule allows it; a broader public write rule cannot be
-    // overridden by a narrower denial.
+    // overridden by a narrower denial. The collection wildcard captures a
+    // collection name plus any document path below it, so protected top-level
+    // collections are excluded before their owner-only matches are considered.
     match /{collection}/{document=**} {
       allow read: if true;
       allow write: if collection != 'appSettings' &&
@@ -18,7 +33,9 @@ service cloud.firestore {
     }
 
     // Ledger entries, archive headers, archive rows, and any future nested
-    // documents below these collections are writable only by the owner.
+    // documents below these collections are writable only by the owner. Reads
+    // stay public to match the app's existing data-loading flow; writes call
+    // isApprovedOwner(), which checks the signed-in request UID.
     match /ledgerRows/{ledgerDocument=**} {
       allow read: if true;
       allow write: if isApprovedOwner();
@@ -34,12 +51,19 @@ service cloud.firestore {
 
     // Only this exact settings document requires the approved owner UID.
     // Other direct documents in appSettings remain publicly readable and writable.
+    // The condition is intentionally an OR: every settings document except
+    // dailyQuotes is allowed, while dailyQuotes can be changed only by the
+    // owner checked by isApprovedOwner().
     match /appSettings/{settingsDocument} {
       allow read: if true;
       allow write: if settingsDocument != 'dailyQuotes' || isApprovedOwner();
     }
 
     // Preserve the prior public behavior for nested documents under any appSettings document.
+    // This separate nested match matters because the direct-document rule above
+    // does not describe subcollections. It therefore keeps future nested
+    // settings data readable and writable without changing the special rule for
+    // the direct dailyQuotes document itself.
     match /appSettings/{settingsDocument}/{subcollection}/{nestedDocument=**} {
       allow read, write: if true;
     }

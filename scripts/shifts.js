@@ -13,6 +13,7 @@ import { calendarDateKey, setupCalendarDisplay } from './calendar-view.mjs';
 // SHIFT DIALOG VIEWPORT HELPERS
 const VIEWPORT_GUTTER = 8;
 
+/** Clear CSS variables and the class used to constrain the native dialog to the visible viewport. */
 function resetShiftDialogViewport(dialog) {
   if (!dialog) return;
 
@@ -22,6 +23,7 @@ function resetShiftDialogViewport(dialog) {
   dialog.style.removeProperty('--shift-visible-max-height');
 }
 
+/** Recompute dialog bounds for layout/visual viewport changes and keep a focused control visible. */
 function syncShiftDialogViewport(dialog, view = globalThis.window) {
   if (!dialog || !view) return false;
   if (!dialog.open) {
@@ -68,6 +70,7 @@ function syncShiftDialogViewport(dialog, view = globalThis.window) {
 }
 // END SHIFT DIALOG VIEWPORT HELPERS
 
+/** Convert a valid Date to the local datetime-local input format; invalid values become blank. */
 function formatForDateTimeLocal(date) {
   if (!date || !(date instanceof Date) || Number.isNaN(date.getTime())) return '';
   const year = date.getFullYear();
@@ -78,6 +81,7 @@ function formatForDateTimeLocal(date) {
   return `${year}-${month}-${day}T${hours}:${minutes}`;
 }
 
+/** Create a DOM element with optional class and text content for safe rendering. */
 function makeElement(tag, className, text) {
   const element = document.createElement(tag);
   if (className) element.className = className;
@@ -85,6 +89,7 @@ function makeElement(tag, className, text) {
   return element;
 }
 
+/* Page controller: load store data, wire filters/modal/calendar events, and render initial history. */
 document.addEventListener('DOMContentLoaded', async () => {
   await store.loadPageData({ employees: true, customers: true, shifts: true, planned: true });
 
@@ -169,6 +174,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     showViewModal(new WorkShift(employee, customer));
   });
 
+    /** Append an editable break row; its inputs feed the live hours calculation. */
   function addBreakRow(breakItem = null) {
     const row = document.createElement('li');
     row.className = 'break-row';
@@ -201,6 +207,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     breaksList.appendChild(row);
   }
 
+    /** Read dynamic break rows into Date pairs and reject partially filled rows before saving. */
   function collectBreaks() {
     const result = [];
     for (const [index, row] of [...breaksList.querySelectorAll('.break-row')].entries()) {
@@ -215,6 +222,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     return result;
   }
 
+    /** Recalculate the read-only hours field from shift duration minus valid breaks. */
   function updateActualHours() {
     const start = new Date(timeIn.value);
     const end = new Date(timeOut.value);
@@ -250,6 +258,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     updateActualHours();
   });
 
+    /** Populate and open the edit/new/duplicate dialog; the save handler persists the active shift. */
   function showViewModal(shift, source = null) {
     activeShift = shift;
     duplicateSource = source;
@@ -407,6 +416,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   // Both displays use the same filters so switching views never changes the visible record set.
+    /** Return the common filtered and newest-first record set used by list and calendar views. */
   function getFilteredCompleteShifts() {
     const employeeSelection = empFilter.value;
     const customerSelection = custFilter.value;
@@ -424,6 +434,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     return completeShifts;
   }
 
+    /** Build one shift card; delegated listeners later handle its edit, duplicate, and delete buttons. */
   function createShiftCard(shift) {
     const item = makeElement('li', `shift-card${shift.isPaid ? ' is-paid' : ''}`);
     if (shift.isPaid) {
@@ -457,6 +468,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     return item;
   }
 
+    /** Replace the selected calendar-day detail list with cards for the supplied shifts. */
   function renderCalendarDay(date, shifts) {
     shiftCalendarDate.textContent = date.toLocaleDateString(undefined, {
       weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
@@ -469,6 +481,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     shifts.forEach(shift => shiftCalendarList.appendChild(createShiftCard(shift)));
   }
 
+    /** Render the filtered list and refresh the calendar from the same records. */
   function renderList() {
     if (!shiftList) return;
     const completeShifts = getFilteredCompleteShifts();
@@ -481,6 +494,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     calendarDisplay.refresh();
   }
 
+    /** Handle card actions through delegation for both displays and re-render after persistence. */
   async function handleShiftCardAction(event) {
     const button = event.target.closest('button[data-id]');
     if (!button) return;

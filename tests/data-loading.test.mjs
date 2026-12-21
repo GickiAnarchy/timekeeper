@@ -7,11 +7,17 @@ import { Timestamp } from '@firebase/firestore';
 import { asValidDate } from '../scripts/domain.mjs';
 import { calendarDateKey } from '../scripts/calendar-view.mjs';
 
+// These tests inspect the source of browser-oriented modules because importing
+// the full application would require browser Firebase URLs. The extracted
+// methods are still the production method bodies, so their coordination and
+// data-hydration behavior can be exercised with small test doubles.
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const readProjectFile = (...parts) => readFileSync(join(projectRoot, ...parts), 'utf8');
 const modelSource = readProjectFile('scripts', 'models.js');
 
-// Extract the real class method so its coordination behavior can be tested without importing browser-only Firebase URLs.
+// Extract the real class method so its coordination behavior can be tested
+// without importing browser-only Firebase URLs. The surrounding source markers
+// deliberately stop before init, keeping only loadPageData's method body.
 const methodStart = modelSource.indexOf('  async loadPageData(');
 const methodEnd = modelSource.indexOf('\n\n  async init(', methodStart);
 assert.ok(methodStart >= 0 && methodEnd > methodStart, 'AppDataStore.loadPageData should exist');
@@ -25,6 +31,9 @@ const loadShifts = new Function(
   `return ({ ${modelSource.slice(shiftLoaderStart, shiftLoaderEnd).trim()} }).loadShifts;`
 );
 
+// Build the smallest AppDataStore-shaped object needed by loadPageData. Each
+// loader records its invocation, while the ledger double can simulate a failed
+// read so the test can verify that dependent archive recovery is skipped.
 function makeStore({ failedLoad = null } = {}) {
   const calls = [];
   const store = {
@@ -50,6 +59,8 @@ function makeStore({ failedLoad = null } = {}) {
   return store;
 }
 
+// The production page loader starts independent collection reads together and
+// runs settlement/recovery only after those reads have completed successfully.
 test('page loader parallelizes independent reads before dependent hydration and archive recovery', async () => {
   const store = makeStore();
   await store.loadPageData({
@@ -72,6 +83,8 @@ test('page loader parallelizes independent reads before dependent hydration and 
   assert.deepEqual(store.recentlyArchivedLedgerIds, []);
 });
 
+// A narrowly scoped page request must not accidentally perform unrelated reads
+// or trigger ledger archive side effects left over from another page.
 test('read-only page loads fetch only requested records and never run ledger archive side effects', async () => {
   const store = makeStore();
   await store.loadPageData({ employees: true, customers: true });
@@ -82,6 +95,8 @@ test('read-only page loads fetch only requested records and never run ledger arc
   assert.deepEqual(store.recentlyArchivedLedgerIds, []);
 });
 
+// Recovery depends on a valid ledger read; this guards the failure boundary so
+// an incomplete load cannot mutate archive state.
 test('a failed required collection read prevents ledger archive recovery', async () => {
   const store = makeStore({ failedLoad: 'ledger' });
   await store.loadPageData({ employees: true, ledger: true, settleLedgerArchives: true });
@@ -91,6 +106,9 @@ test('a failed required collection read prevents ledger archive recovery', async
   assert.ok(!store.calls.includes('scanSettledLedgers'));
 });
 
+// Firestore returns Timestamp values, but calendar grouping expects JavaScript
+// Dates. This fixture verifies conversion for both shift bounds and breaks,
+// plus the employee/customer references used to construct a WorkShift.
 test('Shift History hydrates Firestore Timestamps into dates the calendar can group', async () => {
   const expectedStart = new Date(2026, 10, 16, 9, 15);
   const expectedEnd = new Date(2026, 10, 16, 17, 30);
@@ -149,6 +167,9 @@ test('Shift History hydrates Firestore Timestamps into dates the calendar can gr
   assert.equal(shift.breaks[0].end.getTime(), breakEnd.getTime());
 });
 
+// Page startup should declare only the collections it needs. Settings remains
+// the intentional full-workspace backup path, while these assertions protect
+// the source-level boot contract used by each route.
 test('page startup uses narrowly scoped fresh loads while backup retains the full initializer', () => {
   const expectedLoads = new Map([
     ['data.js', /loadPageData\(\{ employees: true, customers: true \}\)/],

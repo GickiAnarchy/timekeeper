@@ -1,4 +1,6 @@
 
+// This module is the application-shell controller: it owns the sidebar, iframe route,
+// address-bar hash, and settings synchronization between shell and workspace documents.
 // Keep navigation in the shell's single asset: a missing separately deployed
 // module must not prevent every click handler from being registered.
 // Native buttons retain Enter/Space activation and the shared focus-visible ring.
@@ -10,6 +12,8 @@ export function setupNavigationGroups(root) {
     panel: group.querySelector('.nav-group-pages')
   }));
 
+  // Keep visual hidden state and ARIA state in lockstep. Both initial setup and later
+  // group-selection paths call this small state-transition helper.
   function setExpanded(entry, expanded) {
     entry.toggle.setAttribute('aria-expanded', String(expanded));
     entry.panel.hidden = !expanded;
@@ -23,6 +27,8 @@ export function setupNavigationGroups(root) {
     });
   }
 
+  // Shell page activation calls this callback to open the selected category and mark it
+  // current without navigating or moving focus itself.
   return function reveal(button) {
     const activeGroup = groups.find(entry => entry.group.contains(button));
     if (!activeGroup) return;
@@ -45,6 +51,8 @@ export function setupNavigationPicker(root) {
   
   const doc = root.ownerDocument;
 
+  // Escape, outside clicks, focus leaving the picker, and window blur all use this same
+  // close path; Escape alone asks it to restore focus to the disclosure button.
   function close(restoreFocus = false) {
     panel.hidden = true;
     toggle.setAttribute('aria-expanded', 'false');
@@ -78,6 +86,8 @@ export function setupNavigationPicker(root) {
     if (event.relatedTarget && !root.contains(event.relatedTarget)) close();
   });
 
+  // Page-click handlers call this after selecting a route. It updates the compact picker
+  // label and closes the disclosure, restoring focus only when focus came from its panel.
   return function select(button) {
     if (!button) return;
     const title = button.dataset.title || 'Timekeeper';
@@ -93,6 +103,8 @@ const THEMES = new Set(['forest', 'coastal', 'harvest', 'midnight', 'lavender', 
 const FONT_SCALES = new Set([1, 1.15, 1.3, 1.5]);
 const NON_TEXT_INPUT_TYPES = new Set(['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit']);
 
+// localStorage is optional browser persistence. Invalid or unavailable values fall back
+// to the shipped forest palette so startup never depends on storage being writable.
 function readSavedTheme() {
   try {
     const saved = window.localStorage.getItem(THEME_KEY);
@@ -102,6 +114,8 @@ function readSavedTheme() {
   }
 }
 
+// Convert the persisted string to a number, then accept only supported scale values so
+// arbitrary CSS values cannot enter the live document.
 function readSavedFontScale() {
   try {
     const saved = Number(window.localStorage.getItem(FONT_SCALE_KEY));
@@ -113,6 +127,9 @@ function readSavedFontScale() {
 
 const fontScaleStates = new WeakMap();
 
+// Apply validated text scaling to either the shell document or the same-origin iframe.
+// Existing inline declarations are remembered and restored; a MutationObserver reapplies
+// the scale when workspace content is added after the initial pass.
 function applyTextScaleToDocument(doc, scale) {
   if (!doc?.body || !doc.defaultView) return;
 
@@ -172,6 +189,9 @@ function applyTextScaleToDocument(doc, scale) {
   }
 }
 
+// Wire the shell after the DOM exists. Navigation clicks update history and the iframe;
+// iframe loads report the reverse direction back to the shell. Theme and font settings
+// travel through localStorage and a same-origin postMessage channel.
 export function initializeShell() {
   const navigation = [...document.querySelectorAll('.nav-link[data-page]')];
   const revealNavigationGroup = setupNavigationGroups(document.querySelector('.sidebar-nav'));
@@ -188,6 +208,8 @@ export function initializeShell() {
   let baselineViewportHeight = 0;
   let currentShellPage = null;
 
+  // Only text-entry controls are keyboard-open candidates; buttons, checkboxes, and
+  // similar controls should not resize the mobile shell around a keyboard.
   function isKeyboardInput(target) {
     if (!target || target.disabled || target.readOnly) return false;
     const tagName = String(target.tagName || '').toUpperCase();
@@ -196,6 +218,8 @@ export function initializeShell() {
     return !NON_TEXT_INPUT_TYPES.has(String(target.type || 'text').toLowerCase());
   }
 
+  // Compare layout and visual viewports to expose a CSS height variable and keyboard-open
+  // class. Viewport events and iframe focus changes call this synchronization path.
   function syncKeyboardLayout() {
     const layoutHeight = window.innerHeight || document.documentElement.clientHeight;
     const visualHeight = window.visualViewport?.height || layoutHeight;
@@ -216,6 +240,8 @@ export function initializeShell() {
     document.body.classList.toggle('keyboard-open', keyboardIsVisible);
   }
 
+  // Same-origin workspace forms can change mobile keyboard state without resizing the top
+  // window, so the iframe document receives capture-phase focus listeners.
   function watchFrameFocus() {
     try {
       const frameDocument = mainIframe?.contentDocument;
@@ -235,6 +261,8 @@ export function initializeShell() {
   window.visualViewport?.addEventListener('scroll', syncKeyboardLayout);
   syncKeyboardLayout();
 
+  // Mark exactly one main-navigation button current and synchronize the visible title,
+  // category disclosure, and compact picker label.
   function activate(button) {
     if (!button) return;
     navigation.forEach(item => {
@@ -246,6 +274,8 @@ export function initializeShell() {
     selectNavigationPage(button);
   }
 
+  // Normalize an absolute or relative URL to one of the allow-listed workspace routes.
+  // Malformed or unknown URLs return null and remain outside the shell page model.
   function pageForUrl(urlValue) {
     try {
       const url = new URL(urlValue, window.location.href);
@@ -255,6 +285,8 @@ export function initializeShell() {
     }
   }
 
+  // The hash is the shareable/bookmarkable shell route. Decode it defensively and accept
+  // it only when it belongs to the same allow-list used for iframe navigation.
   function pageFromAddressBar() {
     try {
       const page = decodeURIComponent(window.location.hash.slice(1));
@@ -264,6 +296,8 @@ export function initializeShell() {
     }
   }
 
+  // Write a route without reloading the shell. pushState records user navigation, while
+  // replaceState repairs startup or iframe-created entries without adding a Back step.
   function setAddressBar(page, replace = false) {
     const hash = `#${page}`;
     if (window.location.hash === hash) return;
@@ -276,6 +310,8 @@ export function initializeShell() {
     }
   }
 
+  // Central route-rendering path: update active navigation/title, then optionally replace
+  // the iframe document. The flag prevents an iframe load from recursively replacing itself.
   function showPage(page, { updateFrame = true } = {}) {
     if (!pages.has(page)) return;
     const button = navigation.find(item => item.dataset.page === page);
@@ -293,6 +329,8 @@ export function initializeShell() {
     }
   }
 
+  // popstate and hashchange both enter here so Back, Forward, and direct hash edits converge
+  // on the same validated route and iframe state.
   function restorePageFromAddressBar() {
     const page = pageFromAddressBar() || 'html/home.html';
     if (pageFromAddressBar()) showPage(page);
@@ -302,6 +340,8 @@ export function initializeShell() {
     }
   }
 
+  // Read a page selected by an in-frame link, activate matching shell controls, and replace
+  // the shell hash because the iframe already performed the document navigation.
   function recordLoadedFramePage() {
     const loadedPage = pageForUrl(mainIframe?.contentWindow?.location?.href || mainIframe?.src);
     if (!loadedPage) return;
@@ -310,6 +350,8 @@ export function initializeShell() {
     setAddressBar(loadedPage, true);
   }
 
+  // Apply an allow-listed theme to both document roots. The iframe write is best-effort so
+  // a future cross-origin workspace cannot break shell startup.
   function applyTheme(theme) {
     const safeTheme = THEMES.has(theme) ? theme : 'forest';
     document.documentElement.dataset.theme = safeTheme;
@@ -322,6 +364,8 @@ export function initializeShell() {
     return safeTheme;
   }
 
+  // Validate once, then scale the shell and same-origin workspace independently. Returning
+  // the safe value makes this helper useful to callers while warnings preserve resilience.
   function applyFontScale(scale) {
     const safeScale = FONT_SCALES.has(Number(scale)) ? Number(scale) : 1;
     applyTextScaleToDocument(document, safeScale);
@@ -334,6 +378,8 @@ export function initializeShell() {
     return safeScale;
   }
 
+  // Send persisted settings only to this same-origin workspace frame. The frame requests
+  // this after its settings UI initializes and receives updates after changes.
   function sendSettingsToFrame() {
     if (!mainIframe?.contentWindow) return;
     mainIframe.contentWindow.postMessage({
@@ -343,11 +389,14 @@ export function initializeShell() {
     }, window.location.origin);
   }
 
+  // Startup, iframe load, storage events, and settings messages all use this replay path.
   function applySavedSettings() {
     applyTheme(readSavedTheme());
     applyFontScale(readSavedFontScale());
   }
 
+  // Button handlers let the shell own route history rather than relying on iframe targets.
+  // Each click validates the route before recording and rendering it.
   navigation.forEach(button => {
     button.addEventListener('click', () => {
       const page = button.dataset.page;
@@ -381,6 +430,8 @@ export function initializeShell() {
     });
   }
 
+  // The message boundary is origin- and source-checked: only this shell's iframe may
+  // request or update settings. Valid updates are persisted, then echoed to both documents.
   window.addEventListener('message', event => {
     if (event.origin !== window.location.origin || event.source !== mainIframe?.contentWindow) return;
     if (event.data?.type === 'timekeeper-settings-request') {
@@ -424,6 +475,8 @@ export function initializeShell() {
   }
 }
 
+// Support normal browser loading and direct module evaluation in tests/build tooling.
+// Waiting for DOMContentLoaded ensures initializeShell can query the complete markup.
 if (typeof document !== 'undefined') {
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initializeShell, { once: true });

@@ -1,14 +1,30 @@
 <!doctype html>
+<!--
+  Maintenance-page entry point. This document intentionally stays minimal:
+  it gives visitors a stable message while the rest of the site is offline.
+-->
 <html lang="en">
   <head>
+    <!-- Standard encoding and responsive viewport settings keep the fallback page readable on phones. -->
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
+    <!-- The page-specific stylesheet supplies the animated background and bottom status-message layout. -->
     <link rel="stylesheet" href="../styles/drunk.css">
+    <!-- This title is the browser-tab label shown while the maintenance page is open. -->
     <title>mo$Hr lAHnnz</title>
   </head>
 
   <body>
+    <!--
+      Layout spacer: the CSS reserves most of the viewport before the notice so
+      the maintenance graphic can remain the visual focus above the message.
+    -->
     <div class="spacer-div"></div>
+    <!--
+      The only user-facing content is deliberately static. The small-print class
+      is styled by drunk.css; there is no JavaScript, form submission, or
+      persistence path on this temporary page.
+    -->
     <p><small class="small-print">The site is temporarily down for maintenance.</small></p>
   </body>
 

@@ -1,7 +1,10 @@
 @import url("./ui.css");
 
+/* Shared design tokens support the capped ledger bands and responsive table/form layout below. */
 body { display: flex; flex-direction: column; align-items: stretch; gap: 12px; padding: clamp(14px, 3vw, 26px); }
-.ledger-section, .table-div, .form-container { width: min(100%, 1060px); margin: 0 auto; }
+/* Header, table shell, and forms share one readable content width. */
+.ledger-section, .table-div,
+.form-container { width: min(100%, 1060px); margin: 0 auto; }
 .ledger-section { padding: 0 2px; }
 .ledger-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
 .ledger-heading-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 9px; min-width: min(100%, 430px); }
@@ -11,6 +14,7 @@ body { display: flex; flex-direction: column; align-items: stretch; gap: 12px; p
 .ledger-display-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 9px; width: min(100%, 1060px); margin: 0 auto; }
 .ledger-display-toolbar > p { margin: 0; color: var(--muted); font-size: 11px; }
 .ledger-list-view { display: grid; gap: 12px; width: min(100%, 1060px); margin: 0 auto; }
+/* Desktop tables scroll rather than compressing columns; phones switch to generated cards below. */
 .ledger-list-view .table-div { margin: 0 auto; }
 .ledger-list-view .ledger-mobile-summary, .ledger-list-view .ledger-mobile-list { margin-left: auto; margin-right: auto; }
 .ledger-filter { display: grid; min-width: min(260px, 45%); gap: 5px; color: var(--ink-soft); font-size: 10px; font-weight: 650; }
@@ -19,6 +23,7 @@ body { display: flex; flex-direction: column; align-items: stretch; gap: 12px; p
 .download-ledger-btn { min-height: 38px; padding: 0 12px; color: #fff; background: var(--green); font-size: 10px; font-weight: 700; white-space: nowrap; }
 .download-ledger-btn:hover:not(:disabled) { background: var(--green-deep); }
 .download-ledger-btn:disabled { opacity: .55; cursor: not-allowed; }
+/* Admin add controls share a tinted region and span both grid columns. */
 .ledger-add-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; width: min(100%, 1060px); margin: 0 auto; padding: 12px; background: var(--green-soft); border: 1px solid var(--green-line); border-radius: 14px; }
 .ledger-add-heading { grid-column: 1 / -1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 9px; }
 .ledger-add-heading h2 { margin: 0; color: var(--green-deep); font-size: 13px; letter-spacing: -.02em; }
@@ -52,6 +57,7 @@ tfoot td { color: var(--ink-soft); background: var(--surface-muted); font-weight
 .ledger-mobile-summary-item { display: grid; min-width: 0; gap: 3px; }
 .ledger-mobile-summary-item span { color: var(--muted); font-size: 10px; font-weight: 650; }
 .ledger-mobile-summary-item strong { color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums; }
+/* Calendar totals use the same balance language while keeping date browsing compact. */
 .ledger-calendar-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; padding: 11px 13px; background: var(--surface-muted); border: 1px solid var(--border-soft); border-radius: 12px; }
 .ledger-calendar-summary > div { display: grid; gap: 3px; }
 .ledger-calendar-summary span { color: var(--muted); font-size: 10px; font-weight: 650; }
@@ -96,6 +102,7 @@ tfoot td { color: var(--ink-soft); background: var(--surface-muted); font-weight
 #shift-ledger-status:empty { display: none; }
 .ledger-add-actions #ledger-form { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--green-line); }
 
+/* The edit dialog is bounded and scrollable so long notes remain usable on small screens. */
 .ledger-edit-modal {
   width: min(calc(100% - 24px), 560px);
   max-width: 560px;
@@ -133,12 +140,14 @@ tfoot td { color: var(--ink-soft); background: var(--surface-muted); font-weight
 .ledger-save-btn:hover { background: var(--green-deep); }
 .ledger-edit-actions button:disabled { opacity: .6; cursor: wait; }
 
+/* Tablet width stacks heading and manual form before the mobile card switch. */
 @media (max-width: 760px) {
   .ledger-heading { align-items: stretch; flex-direction: column; }
   .ledger-heading-actions { align-items: stretch; min-width: 0; }
   .ledger-filter { min-width: 0; }
   #ledger-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* Smaller screens give filters and add disclosures a single-column flow. */
 @media (max-width: 600px) {
   .ledger-heading-actions { flex-direction: column; }
   .ledger-add-actions { grid-template-columns: 1fr; }
@@ -148,6 +157,7 @@ tfoot td { color: var(--ink-soft); background: var(--surface-muted); font-weight
   .ledger-display-toolbar .view-switch button { flex: 1; }
   .ledger-calendar-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* Phones hide the wide table and expose the JS-built mobile summary/cards. */
 @media (max-width: 700px) {
   .table-div { display: none; }
   .ledger-mobile-summary:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: min(100%, 1060px); margin: 0 auto; padding: 11px 13px; background: var(--surface); border: 1px solid var(--border); border-radius: 13px; box-shadow: var(--shadow-soft); }
@@ -165,6 +175,7 @@ tfoot td { color: var(--ink-soft); background: var(--surface-muted); font-weight
   .ledger-mobile-actions button { min-height: 42px; padding: 0 14px; font-size: 12px; font-weight: 650; }
   .ledger-mobile-empty { padding: 16px; color: var(--muted); background: var(--surface); border: 1px dashed var(--border); border-radius: 12px; font-size: 13px; }
 }
+/* The narrowest breakpoint makes form fields full width and dialog actions easy to tap. */
 @media (max-width: 480px) {
   #ledger-form { grid-template-columns: 1fr; }
   #shift-ledger-form { grid-template-columns: 1fr; }

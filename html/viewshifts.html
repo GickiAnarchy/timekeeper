@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+  <!-- Module scripts are deferred so the page exists before the controller wires events. -->
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
@@ -10,8 +11,10 @@
     <title>Shift History · Timekeeper</title>
   </head>
   <body>
+    <!-- History workspace: filters and list/calendar views share completed-shift data. -->
     <main class="shifts-section">
       <h1>Shift History</h1>
+      <!-- Directory and paid-state controls drive both history presentations. -->
       <div class="shift-toolbar">
         <div class="filters">
           <div class="filter-sel">
@@ -41,6 +44,7 @@
           <button type="button" id="shift-calendar-view-button" aria-pressed="false">Calendar</button>
         </div>
       </div>
+      <!-- List view is the default; JavaScript replaces its placeholder row after loading. -->
       <div id="shift-list-view" class="list-view">
         <details class="shift-list-details" open>
           <summary>Shift List</summary>
@@ -49,6 +53,7 @@
           </ul>
         </details>
       </div>
+      <!-- Calendar view summarizes dates and shows the selected day below the grid. -->
       <section id="shift-calendar-view" class="calendar-view" aria-label="Shift history calendar" hidden>
         <div class="calendar-navigation">
           <button type="button" id="shift-calendar-previous" aria-label="Previous month">‹</button>
@@ -64,6 +69,7 @@
       </section>
     </main>
 
+    <!-- Native dialog supports new, edit, and duplicate flows; shifts.js supplies its values. -->
     <dialog class="shift-modal" id="viewShiftModal" aria-labelledby="shift-modal-title">
       <h2 id="shift-modal-title">Shift Details</h2>
       <p id="shift-duplicate-hint" class="field-hint" hidden></p>
@@ -95,6 +101,7 @@
           </div>
           <small class="field-hint">Paid hours affect payroll only; leave blank to use the break-adjusted shift hours.</small>
         </div>
+        <!-- Break rows are dynamic because each shift can contain zero or more breaks. -->
         <div class="shift-data break-section">
           <div class="break-heading">
             <h3>Breaks</h3>
@@ -112,6 +119,7 @@
             <input type="checkbox" id="not-work-checkbox"> Not A Work Shift
           </label>
         </div>
+        <!-- Validation and persistence failures are announced without changing the form layout. -->
         <p id="shift-form-error" class="form-error" role="alert" aria-live="polite"></p>
         <div class="modal-actions">
           <button type="button" id="ok-btn">Save changes</button>

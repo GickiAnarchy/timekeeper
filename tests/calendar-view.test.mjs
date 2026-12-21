@@ -12,6 +12,7 @@ import {
 } from '../scripts/calendar-view.mjs';
 
 class FakeElement {
+  // Lightweight DOM double exposes the child, attribute, focus, and listener behavior under test.
   constructor(tagName = 'div') {
     this.tagName = tagName.toLowerCase();
     this.children = [];
@@ -59,6 +60,7 @@ const fakeDocument = {
   createElement: tagName => new FakeElement(tagName)
 };
 
+// Reusable page fixture mirrors the dependency-injection surface used by production pages.
 function calendarFixture() {
   const elements = {
     listButton: new FakeElement('button'),
@@ -90,6 +92,7 @@ function calendarFixture() {
 }
 
 test('calendar date parsing is local-date safe and rejects impossible date-only values', () => {
+  // Date-only strings remain local dates, while impossible and empty values are rejected.
   assert.equal(calendarDateKey('2026-11-16'), '2026-11-16');
   assert.equal(calendarDateKey(new Date(2026, 10, 16, 23, 59)), '2026-11-16');
   assert.equal(normalizeCalendarDate('2024-02-29').getDate(), 29);
@@ -98,12 +101,14 @@ test('calendar date parsing is local-date safe and rejects impossible date-only 
 });
 
 test('month navigation preserves the selected day where possible and clamps short months', () => {
+  // Navigation retains the day when possible and clamps it for short destination months.
   assert.equal(calendarDateKey(moveCalendarMonth(new Date(2026, 10, 16, 12), -1)), '2026-10-16');
   assert.equal(calendarDateKey(moveCalendarMonth(new Date(2026, 0, 31, 12), 1)), '2026-02-28');
   assert.match(calendarMonthLabel(new Date(2026, 10, 16, 12)), /November 2026/);
 });
 
 test('calendar grid renders date-specific record summaries and marks the selected day', () => {
+  // Grouping and selection are observable through generated classes, labels, and ARIA state.
   const grid = new FakeElement('div');
   renderCalendarGrid({
     container: grid,
@@ -124,6 +129,7 @@ test('calendar grid renders date-specific record summaries and marks the selecte
 });
 
 test('calendar grid groups Firestore Timestamp values by their local date', () => {
+  // Production records can contain Firestore Timestamp values rather than native Dates.
   const timestamp = Timestamp.fromDate(new Date(2026, 10, 16, 9, 15));
   const grid = new FakeElement('div');
   assert.equal(calendarDateKey(timestamp), '2026-11-16');
@@ -143,6 +149,7 @@ test('calendar grid groups Firestore Timestamp values by their local date', () =
 });
 
 test('List is the default; toggle, month navigation, day selection, and refresh update the view', () => {
+  // Exercise the complete event path: toggle, navigate, select/focus, refresh changed records, and return to list.
   const fixture = calendarFixture();
   assert.equal(fixture.display.activeView, 'list');
   assert.equal(fixture.listView.hidden, false);
@@ -177,6 +184,7 @@ test('List is the default; toggle, month navigation, day selection, and refresh 
 });
 
 test('shift history, planned jobs, and ledger expose the shared toggle while retaining full record details', () => {
+  // Source-shape assertions protect integration between shared wiring and each owning page.
   const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
   const shiftHtml = read('../html/viewshifts.html');
   const plannedHtml = read('../html/planned.html');

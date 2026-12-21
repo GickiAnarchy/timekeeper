@@ -1,4 +1,6 @@
 # Using Android gitignore template: https://github.com/github/gitignore/blob/HEAD/Android.gitignore
+# The patterns below exclude generated Android/Gradle output, local IDE state,
+# credentials, and copied Capacitor web assets while retaining source files.
 
 # Built application files
 *.apk

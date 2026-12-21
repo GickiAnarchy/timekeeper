@@ -7,6 +7,7 @@ import {
 
 // Keep this review read-only: its selected data load does not resume or create ledger archives.
 // PAY-PERIOD REVIEW CALCULATIONS
+/** Validates an ISO date without allowing impossible dates to normalize; returns Date or null for range validation. */
 function dateOnly(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const [year, month, day] = value.split('-').map(Number);
@@ -26,6 +27,7 @@ function idOf(value) {
   return value === null || value === undefined || value === '' ? '' : String(value);
 }
 
+/** Converts native dates, timestamp-like values, or strings to safe Date copies; invalid input becomes null. */
 function asDate(value) {
   if (value instanceof Date) {
     const copy = new Date(value);
@@ -62,6 +64,7 @@ function customerRateOf(shift) {
   return shift?.billingRate ?? shift?.customerBillingRate ?? shift?.customer?.billingRate;
 }
 
+/** Creates the zero-state result shape that the calculation pipeline fills with eligible shifts and totals. */
 function emptyResult() {
   return {
     shifts: [], employees: [],
@@ -71,6 +74,7 @@ function emptyResult() {
   };
 }
 
+/** Returns the local Monday-through-Sunday week used by the date shortcut buttons. */
 export function currentWeekRange(now = new Date()) {
   const date = asDate(now);
   if (!date) throw new TypeError('A valid date is required.');
@@ -80,6 +84,7 @@ export function currentWeekRange(now = new Date()) {
   return { startDate: localDateKey(monday), endDate: localDateKey(sunday) };
 }
 
+/** Builds a read-only joined snapshot from shifts, employees, ledgers, and invoices for the selected range. */
 export function buildPayPeriodReview({
   shifts = [], employees = [], ledgerEntries = [], ledgerArchiveRows = [], invoices = [], startDate, endDate, employeeId = ''
 } = {}) {
@@ -112,11 +117,13 @@ export function buildPayPeriodReview({
     }
   }
 
+  // ISO date keys sort lexically, making this an inclusive local-date comparison.
   const inRange = key => key >= startDate && key <= endDate;
   const summaryIds = new Set(employeeList.map(employee => idOf(employee?.id)));
   activeLedger.forEach(entry => summaryIds.add(idOf(entry?.employeeId)));
   archiveRows.forEach(entry => summaryIds.add(idOf(entry?.employeeId)));
   const consideredShifts = [];
+  // Classify each source shift first; only valid completed shifts enter rows and totals.
   for (const shift of arrayValue(shifts)) {
     const shiftEmployeeId = employeeIdOf(shift);
     summaryIds.add(shiftEmployeeId);
@@ -157,6 +164,7 @@ export function buildPayPeriodReview({
     });
   }
 
+  // The review presents newest completed work first without mutating the source collection.
   result.shifts = consideredShifts.sort((a, b) => b.start - a.start);
   result.shifts.forEach(row => {
     result.totals.shiftCount++;
@@ -183,6 +191,7 @@ export function buildPayPeriodReview({
 // END PAY-PERIOD REVIEW CALCULATIONS
 
 // PAY-PERIOD READ-ONLY DATA LOADER
+/** Loads all read-only source collections and rejects partial snapshots so missing data cannot look like zero totals. */
 export async function loadPayPeriodReviewData(store) {
   await store.loadPageData({
     employees: true,
@@ -211,6 +220,7 @@ const hours = value => Number(value).toFixed(2);
 const money = cents => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(cents / 100);
 const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 
+/** Creates a DOM node with text content and an optional class, avoiding HTML-string injection. */
 function element(tag, text, className) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -226,6 +236,7 @@ function emptyRow(body, columns, text) {
   body.append(row);
 }
 
+/** Builds the expandable mobile equivalent of a table row from label/value field tuples. */
 function reviewCard(title, subtitle, fields) {
   const card = element('details', undefined, 'review-mobile-card');
   const summary = element('summary');
@@ -240,6 +251,7 @@ function reviewCard(title, subtitle, fields) {
   return card;
 }
 
+// After markup exists, this lifecycle loads the snapshot and wires filtering, rendering, and refresh behavior.
 document.addEventListener('DOMContentLoaded', async () => {
   const form = document.getElementById('review-filters');
   const start = document.getElementById('review-start');
@@ -262,6 +274,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   setRange(new Date());
 
+  // Recomputes and paints the current filters; it never persists or mutates store data.
   function render() {
     if (!snapshot) return;
     error.hidden = true;
@@ -361,6 +374,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  /** Disables controls while loading, repopulates employee options, then delegates the complete snapshot to render. */
   async function load() {
     snapshot = null;
     results.hidden = true;
@@ -391,6 +405,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  // Apply filters in place rather than navigating or reloading the page.
   form.addEventListener('submit', event => { event.preventDefault(); render(); });
   // Hide the previous result immediately when filters change, preventing stale
   // totals from appearing to describe a newly selected range or employee.

@@ -13,12 +13,14 @@ let store;
 let loadDailyQuotes;
 let saveDailyQuotes;
 let normalizeDailyQuotes;
+/* Converts Firebase or generic errors into a useful diagnostic string for warnings and user-facing fallbacks. It is called whenever admin authentication setup or observation fails. */
 function describeAdminAuthError(error) {
   if (!error) return 'Unknown Firebase Auth error.';
   const code = typeof error.code === 'string' ? error.code : '';
   const message = typeof error.message === 'string' ? error.message : '';
   return [code, message || error.name].filter(Boolean).join(': ') || String(error);
 }
+/* Tries Firebase's durable storage backends in preference order, warning before each fallback. Returns the selected persistence object or throws after every supported option fails. */
 export async function setAdminAuthPersistence(api, authInstance, warn = console.warn) {
   // Prefer cross-page local persistence, but fall back when a WebView or browser
   // blocks a particular storage backend instead of abandoning the admin check.
@@ -43,6 +45,7 @@ export async function setAdminAuthPersistence(api, authInstance, warn = console.
   throw new Error(`Firebase Auth persistence could not be initialized: ${describeAdminAuthError(lastError)}`, { cause: lastError });
 }
 
+/* Keeps controls marked data-admin-only disabled until the owner session is verified. A MutationObserver also covers controls added or marked later, and the returned handle restores original disabled states on disconnect. */
 export function watchAdminOnlyControls(root, initialIsAdmin = false) {
   if (!root?.querySelectorAll) throw new TypeError('An admin-control root is required.');
 
@@ -96,6 +99,7 @@ export function watchAdminOnlyControls(root, initialIsAdmin = false) {
   };
 }
 
+/* Listens for the authenticated iframe to announce owner status to its shell badge. Origin, source window, message type, and boolean payload are all checked before changing the badge. */
 export function watchAdminAccessBadgeMessages(root) {
   const badge = root?.getElementById?.('admin-access-badge');
   const frame = root?.querySelector?.('iframe[name="main-content"]');
@@ -113,6 +117,7 @@ export function watchAdminAccessBadgeMessages(root) {
   return () => rootWindow.removeEventListener?.('message', onMessage);
 }
 
+/* Wires each disclosure-style section button to only its aria-controls target, preserving the initial collapsed state declared by the HTML. */
 export function initializeAdminSectionToggles(root = document) {
   root.querySelectorAll('.admin-toggle[aria-controls]').forEach(toggle => {
     const controlledId = toggle.getAttribute('aria-controls');
@@ -130,6 +135,7 @@ export function initializeAdminSectionToggles(root = document) {
   });
 }
 
+/* Lazily imports Firebase Auth and the shared model app. The cached promise prevents duplicate setup while resetting itself after a failed import. */
 async function configureDailyQuotesAdminAuth() {
   if (!authModulePromise) {
     authModulePromise = Promise.all([
@@ -147,6 +153,7 @@ async function configureDailyQuotesAdminAuth() {
   return authModulePromise;
 }
 
+/* Ensures Firebase Auth has cross-page persistence before any current-user check or sign-in. A rejected setup can be retried because its cached promise is cleared. */
 async function ensurePersistentAdminSession() {
   const api = await configureDailyQuotesAdminAuth();
   if (!persistencePromise) {
@@ -159,6 +166,7 @@ async function ensurePersistentAdminSession() {
   return api;
 }
 
+/* Resolves on the first Firebase auth callback and unsubscribes immediately; callers use this to distinguish an existing session from an indeterminate state. */
 function waitForInitialAuthState(api) {
   return new Promise((resolve, reject) => {
     let unsubscribe = () => {};
@@ -172,11 +180,13 @@ function waitForInitialAuthState(api) {
   });
 }
 
+/* Performs the one-time persistence setup, then waits for Firebase's initial owner-session snapshot. It returns the current user or null. */
 export async function prepareDailyQuotesAdminSignIn() {
   const api = await ensurePersistentAdminSession();
   return waitForInitialAuthState(api);
 }
 
+/* Subscribes to ongoing Firebase session changes, mirrors them to the shell, and delegates user/error handling to the page controller. */
 export function observeDailyQuotesAdminSession(onChange, onError) {
   if (!firebaseAuthApi || !auth) throw new Error('Prepare the admin session before observing it.');
   return firebaseAuthApi.onAuthStateChanged(auth, user => {
@@ -188,6 +198,7 @@ export function observeDailyQuotesAdminSession(onChange, onError) {
   });
 }
 
+/* Signs in with the persistent Firebase Auth instance, announces the resulting user to the shell, and returns that user for UID authorization. */
 export async function signInDailyQuotesAdmin(email, password) {
   const api = await ensurePersistentAdminSession();
   const credential = await api.signInWithEmailAndPassword(auth, email, password);
@@ -195,10 +206,12 @@ export async function signInDailyQuotesAdmin(email, password) {
   return credential.user;
 }
 
+/* The owner UID is the authorization boundary for shared daily-quote and people edits; a signed-in user with any other UID is not an admin. */
 export function isDailyQuotesAdmin(user) {
   return user?.uid === DAILY_QUOTES_OWNER_UID;
 }
 
+/* Sends same-origin owner status from an embedded admin/settings page to its parent shell. It returns false when no usable parent messaging context exists. */
 export function announceAdminSessionToShell(user, frameWindow = globalThis.window) {
   if (!frameWindow || frameWindow.parent === frameWindow || typeof frameWindow.parent?.postMessage !== 'function') {
     return false;
@@ -210,12 +223,14 @@ export function announceAdminSessionToShell(user, frameWindow = globalThis.windo
   return true;
 }
 
+/* Signs out the shared Firebase Auth session and immediately announces the unauthenticated state to the shell. */
 export async function signOutDailyQuotesAdmin() {
   const api = await configureDailyQuotesAdminAuth();
   await api.signOut(auth);
   announceAdminSessionToShell(null);
 }
 
+/* Creates a DOM element using textContent rather than HTML, which keeps quote and record values inert when rendered. */
 function makeElement(tag, className, text) {
   const element = document.createElement(tag);
   if (className) element.className = className;
@@ -223,11 +238,13 @@ function makeElement(tag, className, text) {
   return element;
 }
 
+/* Produces a client-side quote identifier, preferring cryptographic UUIDs and retaining a time/random fallback for older environments. */
 function createQuoteId() {
   const randomId = globalThis.crypto?.randomUUID?.();
   return randomId ? `quote-${randomId}` : `quote-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
+/* Owns the quote list, add/edit/delete form, validation handoff, and save status. It is started only after the owner content is revealed and daily-quote data is loaded. */
 function initializeQuoteManager() {
   const quoteCard = document.getElementById('quote-card');
   const quoteList = document.getElementById('quote-list');
@@ -250,6 +267,7 @@ function initializeQuoteManager() {
   let ready = false;
   let saving = false;
 
+  /* Resets add/edit mode and returns the disclosure to its add-quote labels without changing the stored list. */
   function clearForm() {
     quoteForm.reset();
     editingId = null;
@@ -259,6 +277,7 @@ function initializeQuoteManager() {
     quoteFormError.textContent = '';
   }
 
+  /* Locks quote controls during load/save operations and prevents deleting the final remaining quote. */
   function setBusy(isBusy) {
     saving = isBusy;
     quoteCard.setAttribute('aria-busy', String(isBusy));
@@ -270,6 +289,7 @@ function initializeQuoteManager() {
     });
   }
 
+  /* Rebuilds the list from the in-memory normalized quotes, including safe text nodes, source links, and edit/delete metadata. */
   function renderQuotes() {
     quoteList.replaceChildren();
     if (!quotes.length) {
@@ -312,6 +332,7 @@ function initializeQuoteManager() {
     });
   }
 
+  /* Persists a proposed quote list through the shared model, then rerenders and reports the result; failures leave the existing in-memory list intact. */
   async function persistQuotes(nextQuotes, successMessage) {
     if (saving) return false;
     setBusy(true);
@@ -332,6 +353,7 @@ function initializeQuoteManager() {
     }
   }
 
+  /* Copies one stored quote into the form and records its ID so submit replaces that record instead of appending a new one. */
   function beginEdit(quoteId) {
     const quote = quotes.find(candidate => candidate.id === quoteId);
     if (!quote) return;
@@ -405,6 +427,7 @@ function initializeQuoteManager() {
   }).finally(() => setBusy(false));
 }
 
+/* Renders employee/customer summaries and owns the modal edit workflow. Add/delete remains in People Data; these controls call the shared store's update methods only. */
 function initializePeopleManager() {
   const employeeBody = document.getElementById('wage-table-body');
   const customerBody = document.getElementById('customer-table-body');
@@ -432,10 +455,12 @@ function initializePeopleManager() {
   let editTrigger = null;
   let saving = false;
 
+  /* Converts nullable record fields into readable table cells, using an em dash for missing values. */
   function textCell(value) {
     return makeElement('td', '', value === null || value === undefined || value === '' ? '—' : String(value));
   }
 
+  /* Creates an edit trigger carrying the record type and ID used by delegated table click handlers. */
   function makeEditButton(type, record) {
     const button = makeElement('button', 'admin-button admin-button-secondary admin-edit-record-button', 'Edit');
     button.type = 'button';
@@ -446,6 +471,7 @@ function initializePeopleManager() {
     return button;
   }
 
+  /* Gives an empty table an accessible full-width status row instead of leaving the body blank. */
   function appendEmptyRow(body, columnCount, message) {
     const row = makeElement('tr');
     const cell = makeElement('td', 'admin-table-empty', message);
@@ -454,6 +480,7 @@ function initializePeopleManager() {
     body.replaceChildren(row);
   }
 
+  /* Sorts employees by display name and renders current wages from the store; incomplete loads keep edit buttons disabled. */
   function renderEmployees() {
     const employees = [...store.employees.values()].sort((a, b) => String(a.name).localeCompare(String(b.name)));
     if (!employees.length) {
@@ -474,6 +501,7 @@ function initializePeopleManager() {
       : 'Workspace data did not load completely. Refresh after the connection is restored before editing.';
   }
 
+  /* Sorts customers by name and formats nullable billing rates while explaining the invoice-line side effect. */
   function renderCustomers() {
     const customers = [...store.customers.values()].sort((a, b) => String(a.name).localeCompare(String(b.name)));
     if (!customers.length) {
@@ -497,6 +525,7 @@ function initializePeopleManager() {
       : 'Workspace data did not load completely. Refresh after the connection is restored before editing.';
   }
 
+  /* Loads the selected record into the appropriate fieldset, remembers the trigger for focus restoration, and opens the native modal. */
   function openEditDialog(type, id, trigger) {
     if (!dataReady) return;
     const isEmployee = type === 'employee';
@@ -532,6 +561,7 @@ function initializePeopleManager() {
     (isEmployee ? editEmpName : editCustName).focus();
   }
 
+  /* Clears modal state and returns keyboard focus to the original edit button or its replacement after rerendering. */
   function restoreEditFocus() {
     const type = editingType;
     const id = editingId;
@@ -549,6 +579,7 @@ function initializePeopleManager() {
     replacement?.focus();
   }
 
+  /* Delegated click handler that ignores unrelated descendants and routes valid buttons to the matching record editor. */
   function handleEditClick(event, type) {
     const button = event.target.closest('button[data-people-edit-type]');
     if (!button || button.dataset.peopleEditType !== type || !dataReady) return;
@@ -608,6 +639,7 @@ function initializePeopleManager() {
   renderCustomers();
 }
 
+/* Coordinates page boot: disables protected controls, loads shared data, manages owner authentication, and initializes editors only after authorization. */
 async function initializeAdminPage() {
   const adminControls = watchAdminOnlyControls(document, false);
   const badge = document.getElementById('admin-access-badge');
@@ -671,10 +703,12 @@ async function initializeAdminPage() {
   let signingIn = false;
   let signingOut = false;
 
+  /* Leaves the admin iframe/page through a resolved URL so authentication failures and cancellations return to the workspace home. */
   function routeHome() {
     window.location.replace(new URL('home.html', window.location.href).href);
   }
 
+  /* Makes leaving idempotent, disables auth actions, updates status, and redirects to Home. */
   async function leaveAdmin() {
     if (redirecting) return;
     redirecting = true;
@@ -684,6 +718,7 @@ async function initializeAdminPage() {
     routeHome();
   }
 
+  /* Reveals authorized content once, clears the password, and starts section/quote/people controllers exactly once. */
   function showAdminContent() {
     authorized = true;
     authPassword.value = '';
@@ -696,6 +731,7 @@ async function initializeAdminPage() {
     initializePeopleManager();
   }
 
+  /* Hides protected content and opens the owner dialog with an optional reason for reauthentication. */
   function showAuthDialog(message = '') {
     adminContent.hidden = true;
     authStatus.textContent = message;
@@ -814,6 +850,7 @@ async function initializeAdminPage() {
   }
 }
 
+/* Browser-only bootstrap: defer until DOMContentLoaded when needed, while keeping module exports testable in Node. */
 if (typeof document !== 'undefined') {
   const start = () => {
     void initializeAdminPage().catch(error => {

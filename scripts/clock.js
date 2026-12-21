@@ -1,4 +1,11 @@
 
+/*
+  Clock-page controller: loads the shared store, builds the employee/customer
+  controls, and keeps the active-shift cards synchronized with saved shifts.
+  The page delegates persistence and domain rules to models.js/WorkShift;
+  this module is responsible for DOM rendering, validation feedback, and
+  wiring user actions to those APIs.
+*/
 import { 
   store, 
   WorkShift, 
@@ -8,6 +15,9 @@ import {
 import { promptForCompletedPlannedJobs } from './planned.js';
 import { employeeSelectionLabel, selectedEmployeeIds } from './employee-picker.mjs';
 
+/* Convert an elapsed millisecond interval into the HH:MM:SS text shown on a
+   break badge. Negative intervals are clamped so a clock correction cannot
+   display a negative duration; callers pass Date.now() minus the break start. */
 function formatBreakDuration(milliseconds) {
   const totalSeconds = Math.max(0, Math.floor(milliseconds / 1000));
   const hours = Math.floor(totalSeconds / 3600);
@@ -16,6 +26,9 @@ function formatBreakDuration(milliseconds) {
   return [hours, minutes, seconds].map(value => String(value).padStart(2, '0')).join(':');
 }
 
+/* Small DOM factory used by the renderer. It returns a newly created element,
+   optionally assigns its class, and uses textContent (rather than HTML) so
+   employee/customer names are rendered as text instead of interpreted markup. */
 function makeElement(tag, className = '', text = undefined) {
   const element = document.createElement(tag);
   if (className) element.className = className;
@@ -27,6 +40,9 @@ function makeElement(tag, className = '', text = undefined) {
   DOM CONTROLLER
 */
 
+/* Wait for the deferred page modules and markup, then load all data needed by
+   this screen. Every nested listener below closes over these element references
+   and the loaded store, so the page has one controller lifecycle. */
 document.addEventListener('DOMContentLoaded', async () => {
   await store.loadPageData({ employees: true, customers: true, shifts: true, planned: true });
   
@@ -37,6 +53,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   const activeShiftsList = document.getElementById('activeShiftsList');
   const shiftError = document.getElementById('shift-error');
 
+  /* Refresh only currently rendered break badges once per second. The start
+     timestamp is stored in data-started-at by renderActiveShifts, allowing this
+     display update to avoid mutating or re-saving the underlying shift. */
   function updateBreakTimers() {
     const now = Date.now();
     activeShiftsList.querySelectorAll('.break-timer').forEach(timer => {
@@ -46,6 +65,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
+  /* Rebuild the active-shift list from store.shifts. Completed shifts are
+     omitted; each remaining card gets its current break state and action
+     buttons. Callers use this after load, clock-in, break changes, and rollback
+     so the DOM always reflects the in-memory model after persistence attempts. */
   function renderActiveShifts() {
     if (!activeShiftsList) return;
     const activeShifts = store.shifts.filter(s => !s.isComplete);
@@ -109,6 +132,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
   
+  /* Employee choices are derived from the store, sorted for predictable and
+     accessible scanning, then represented as checkbox inputs. The change
+     handler updates only the visible count; selected IDs are read at clock-in
+     time so the controls remain the source of truth. */
   if (employeeOptions) {
     const employees = [...store.employees.values()].sort((first, second) =>
       (first.name || '').localeCompare(second.name || '', undefined, { sensitivity: 'base' })
@@ -138,10 +165,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
+  /* Customer options are populated by the shared model helper so this page
+     uses the same customer labels and values as other clocking workflows. */
   if (cDd) {
     populateCustomerDropdowns(cDd);
   }
   
+  /* Clock-in validation happens before any write: at least one employee and a
+     customer are required, and employees with an incomplete shift are rejected.
+     A successful request creates one WorkShift per selected employee, persists
+     them as a batch, updates the local collection, and re-renders the list. */
   if (clockInButton) {
     clockInButton.addEventListener('click', async () => {
       const employeeInputs = employeeOptions.querySelectorAll('input[name="employeeIds"]');
@@ -187,6 +220,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     }); //clock in button listener
   } // clock in button if statement
 
+  /* One click listener handles all controls created inside the active list.
+     Each action snapshots mutable break/clock-out fields before changing the
+     model; a failed save restores that snapshot and re-renders, preventing a
+     transient optimistic UI change from becoming misleading. Clock-out also
+     invokes planned-job follow-up only after its shift save succeeds. */
   if (activeShiftsList) {
     activeShiftsList.addEventListener('click', async (e) => {
       if (e.target.classList.contains('stop-btn')) {

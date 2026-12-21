@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    The manifest is the Android runtime contract: it names the application
+    entry point, declares components used by the app, and requests access to
+    services outside the app process.
+-->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Application-wide defaults inherited by the activity below. -->
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -9,6 +15,12 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
+        <!--
+            Android starts this Capacitor bridge activity for the launcher
+            intent. The configChanges list keeps the existing activity while
+            Android reports these configuration changes to it; singleTask
+            matches Capacitor's deep-link/single-instance routing model.
+        -->
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
             android:name=".MainActivity"
@@ -17,6 +29,7 @@
             android:launchMode="singleTask"
             android:exported="true">
 
+            <!-- Makes MainActivity the app's visible launcher entry point. -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -24,6 +37,12 @@
 
         </activity>
 
+        <!--
+            FileProvider turns app-owned files into temporary content:// URIs
+            for sharing or other plugin operations without exposing raw paths.
+            Its authority is derived from the application id and its allowed
+            directories are defined by the referenced file_paths resource.
+        -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -36,6 +55,6 @@
     </application>
 
     <!-- Permissions -->
-
+    <!-- Required by the Capacitor WebView and its network-backed web app. -->
     <uses-permission android:name="android.permission.INTERNET" />
 </manifest>

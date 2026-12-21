@@ -11,6 +11,7 @@
     <title>Employee Ledger · Timekeeper</title>
   </head>
   <body>
+    <!-- Static labels and empty states provide accessible targets before ledger.js loads store data. -->
     <section class="ledger-section">
       <div class="ledger-heading">
         <div>
@@ -39,6 +40,7 @@
       <p class="ledger-csv-help">Choose PDF statement for a polished, print-ready copy; the print dialog can save it as a PDF. Use XLSX or CSV for spreadsheet data.</p>
     </section>
 
+    <!-- Mutation controls are separate from read-only filtering and exports; admin visibility wraps this region. -->
     <section class="ledger-add-actions" aria-label="Add ledger items">
       <div class="ledger-add-heading">
         <h2>Add to this ledger</h2>
@@ -96,6 +98,7 @@
       </fieldset>
     </section>
 
+    <!-- List and calendar are two presentations of the same filtered ledger. -->
     <div class="ledger-display-toolbar">
       <p>Choose a row view or browse ledger entries by date.</p>
       <div class="view-switch" role="group" aria-label="Ledger display">
@@ -103,6 +106,7 @@
         <button type="button" id="ledger-calendar-view-button" aria-pressed="false">Calendar</button>
       </div>
     </div>
+    <!-- Desktop uses a sortable table; CSS switches to generated expandable cards on narrow screens. -->
     <div id="ledger-list-view" class="list-view ledger-list-view">
     <div class="table-div">
       <table id="ledger-table" aria-label="Employee ledger entries">
@@ -142,6 +146,7 @@
     </section>
     <div id="ledger-mobile-list" class="ledger-mobile-list" aria-live="polite"></div>
     </div>
+    <!-- calendar-view.mjs wires navigation while ledger.js supplies filtered records and selected-day cards. -->
     <section id="ledger-calendar-view" class="calendar-view ledger-calendar-view" aria-label="Employee ledger calendar" hidden>
       <div class="ledger-calendar-summary" aria-label="Overall ledger totals">
         <div><span>Overall balance</span><strong id="ledger-calendar-balance">$0.00</strong></div>
@@ -166,6 +171,7 @@
     <p class="ledger-archive-notice" id="ledger-entry-status" role="status" aria-live="polite"></p>
     <p class="ledger-archive-link"><a href="ledger-archive.html">View archived ledger history</a></p>
 
+    <!-- Editing preserves employee assignment by intentionally omitting it from the dialog fields. -->
     <dialog class="ledger-edit-modal" id="ledger-edit-modal" aria-labelledby="ledger-edit-title" aria-describedby="ledger-edit-help ledger-edit-error">
       <form class="ledger-edit-form" id="ledger-edit-form">
         <fieldset class="ledger-admin-control-group ledger-edit-control-group" data-admin-only aria-label="Edit ledger entry">

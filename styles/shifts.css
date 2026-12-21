@@ -1,9 +1,12 @@
+/* Shift history inherits design tokens and baseline controls from shared UI styles. */
 @import url("./ui.css");
 
+/* Page gutters keep the bounded history surface readable at every width. */
 body {
   padding: clamp(14px, 3vw, 26px);
 }
 
+/* Main surface containing filters, history presentations, and the dialog trigger. */
 .shifts-section {
   width: min(100%, 1060px);
   margin: 0 auto;
@@ -20,6 +23,7 @@ body {
   letter-spacing: -.04em;
 }
 
+/* Desktop toolbar keeps filters flexible and actions compact; mobile rules stack it. */
 .shift-toolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -94,6 +98,7 @@ body {
   border: 0;
 }
 
+/* List/calendar controls share a row and wrap when space is limited. */
 .history-display-toolbar {
   display: flex;
   align-items: center;
@@ -134,6 +139,7 @@ body {
   border-radius: 12px;
 }
 
+/* Cards arrange date, employee/customer details, and actions responsively. */
 .shift-card {
   display: grid;
   grid-template-columns: minmax(105px, .7fr) minmax(0, 1.6fr) auto;
@@ -208,6 +214,7 @@ body {
   filter: brightness(.97);
 }
 
+/* Dialog dimensions are capped; contents scroll internally instead of overflowing. */
 .shift-modal {
   width: min(100% - 24px, 600px);
   max-width: 600px;
@@ -224,6 +231,7 @@ body {
   box-shadow: 0 24px 80px rgba(16, 38, 25, .23);
 }
 
+/* JavaScript supplies these variables when keyboards or mobile chrome reduce visible space. */
 .shift-modal.viewport-constrained {
   position: fixed;
   inset-block-start: var(--shift-visible-top);
@@ -296,6 +304,7 @@ body {
   font-size: 10px;
 }
 
+/* Break controls are grouped because they affect calculated actual hours. */
 .break-section {
   padding: 12px;
   background: var(--surface-muted);
@@ -334,6 +343,7 @@ body {
   list-style: none;
 }
 
+/* Each dynamic row aligns its label, datetime inputs, and removal action. */
 .break-row {
   display: grid;
   grid-template-columns: 48px minmax(0, 1fr) minmax(0, 1fr) auto;
@@ -406,6 +416,7 @@ button:disabled {
   cursor: wait;
 }
 
+  /* First responsive breakpoint stacks the toolbar/card layout and enlarges touch targets. */
   @media (max-width: 680px) {
     .shift-toolbar {
       grid-template-columns: 1fr;
@@ -458,6 +469,7 @@ button:disabled {
     }
   }
 
+  /* Small-phone rules collapse compound grids to avoid horizontal scrolling. */
   @media (max-width: 430px) {
     .hours-grid {
       grid-template-columns: 1fr;

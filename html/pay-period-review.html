@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <!-- Shared keyboard behavior and the module that owns loading, calculations, and rendering. -->
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
     <link rel="stylesheet" href="../styles/pay-period-review.css">
@@ -10,6 +11,7 @@
   </head>
   <body>
     <main class="review-page">
+      <!-- Introductory copy establishes this as a read-only closeout checkpoint. -->
       <header class="review-heading">
         <p class="review-kicker">BEFORE YOU CLOSE OUT</p>
         <h1>Pay-period review</h1>
@@ -17,6 +19,7 @@
         <span class="read-only-badge">Read-only review</span>
       </header>
 
+      <!-- Controls are enabled and the employee list is populated after a complete data snapshot loads. -->
       <form id="review-filters" class="review-panel review-filters">
         <div class="filter-field"><label for="review-start">From</label><input id="review-start" type="date" required></div>
         <div class="filter-field"><label for="review-end">Through</label><input id="review-end" type="date" required></div>
@@ -28,10 +31,13 @@
           <button type="button" id="review-refresh">Refresh data</button>
         </div>
       </form>
+      <!-- Live regions announce asynchronous loading, validation, and data errors to assistive technology. -->
       <p id="review-status" role="status" aria-live="polite">Loading review data…</p>
       <p id="review-error" class="review-error" role="alert" hidden></p>
 
+      <!-- Results remain hidden until valid filters have been applied to a complete snapshot. -->
       <div id="review-results" hidden>
+        <!-- JavaScript inserts four high-level period metrics here. -->
         <section id="review-metrics" class="review-metrics" aria-label="Period totals"></section>
         <p class="review-explainer">Actual hours subtract recorded breaks. Pay hours use each shift’s paid-hours override, or actual hours if none is set; they do not mean payment has been made. Unpaid hours are pay hours on shifts not marked paid.</p>
         <p id="review-warnings" class="review-warning" hidden></p>
@@ -39,6 +45,7 @@
         <section class="review-panel" aria-labelledby="review-people-title">
           <h2 id="review-people-title">Employee summary &amp; current balances</h2>
           <p class="review-explainer">Hours are for the selected period. Balances include all current active ledger entries, regardless of date; they are not added to unpaid shift hours or a calculation of pay due. Positive balances are owed to the employee; negative balances are advances ahead of earnings.</p>
+          <!-- Wide screens use the semantic table; the parallel mobile list is rendered at narrow widths. -->
           <div class="review-table-wrap" tabindex="0" role="region" aria-label="Employee summary, scroll horizontally for more columns">
             <table><caption class="sr-only">Period hours and all-date active ledger balances by employee</caption><thead><tr><th scope="col">Employee</th><th scope="col">Shifts</th><th scope="col">Actual h</th><th scope="col">Pay h</th><th scope="col">Unpaid h</th><th scope="col">Current ledger balance</th></tr></thead><tbody id="review-people"></tbody></table>
           </div>
@@ -49,12 +56,14 @@
         <section class="review-panel" aria-labelledby="review-shifts-title">
           <h2 id="review-shifts-title">Completed shifts</h2>
           <p class="review-explainer">Both dates are inclusive, using the local clock-in date. An overnight shift is counted in full on its start date. Invoice-ready means completed, not linked to any invoice, and a customer billing rate is set. Billing estimates use actual hours, not pay hours, and are not saved invoices.</p>
+          <!-- Shift rows expose payment, ledger, and invoice readiness without performing any actions. -->
           <div class="review-table-wrap" tabindex="0" role="region" aria-label="Completed shifts, scroll horizontally for more columns">
             <table><caption class="sr-only">Completed shift payment, ledger, and invoice review</caption><thead><tr><th scope="col">Started</th><th scope="col">Employee / customer</th><th scope="col">Actual h</th><th scope="col">Pay h</th><th scope="col">Payment status</th><th scope="col">Ledger link</th><th scope="col">Invoice status</th><th scope="col">Ready estimate</th></tr></thead><tbody id="review-shifts"></tbody></table>
           </div>
           <div id="review-shifts-mobile" class="review-mobile-list" aria-live="polite"></div>
         </section>
       </div>
+      <!-- This contract documents that review never performs closeout mutations. -->
       <p class="review-footnote">This page never marks shifts paid, adds ledger entries, archives balances, creates invoices, or closes a period. Work-hour logging stays unchanged.</p>
     </main>
   </body>

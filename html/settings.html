@@ -1,3 +1,4 @@
+<!-- Settings owns browser-local appearance preferences and workspace backup/restore controls. -->
 <!doctype html>
 <html lang="en">
   <head>
@@ -17,6 +18,7 @@
         <p>Adjust the look and text size to make Timekeeper more comfortable to use.</p>
       </header>
 
+      <!-- Appearance controls are saved per browser and synchronized with the parent shell when embedded. -->
       <section class="settings-card" aria-labelledby="appearance-title">
         <div class="settings-card-heading">
           <span class="settings-icon" aria-hidden="true">◐</span>
@@ -40,6 +42,7 @@
         <p class="settings-help">Theme choices are saved in this browser, so set the theme separately on each device.</p>
       </section>
 
+      <!-- Radio values are numeric scale factors consumed by the shell on every workspace page. -->
       <section class="settings-card" aria-labelledby="text-size-title">
         <div class="settings-card-heading">
           <span class="settings-icon settings-icon-type" aria-hidden="true">Aa</span>
@@ -70,6 +73,7 @@
         <p class="settings-help" id="text-size-help">Your choice is saved in this browser and applies across all pages.</p>
       </section>
 
+      <!-- Admin navigation is visible here, but the destination performs its own owner authorization. -->
       <section class="settings-card" aria-labelledby="admin-settings-title">
         <div class="settings-card-heading">
           <span class="settings-icon" aria-hidden="true">◇</span>
@@ -81,6 +85,7 @@
         <a class="settings-admin-link" href="admin-settings.html" target="main-content">Open Admin Settings</a>
       </section>
 
+      <!-- Backup export is available after a complete load; restore is additionally marked admin-only. -->
       <section class="settings-card" aria-labelledby="backup-title">
         <div class="settings-card-heading">
           <span class="settings-icon" aria-hidden="true">⇄</span>

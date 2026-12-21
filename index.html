@@ -1,16 +1,20 @@
+<!-- Application shell document: the sidebar controls routes while the iframe hosts each workspace page. -->
 <!doctype html>
 
 <html lang="en">
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
+    <!-- style.css composes shared design tokens from ui.css with shell/layout rules. -->
     <link rel="stylesheet" href="./styles/style.css?v=owner-session-1">
     <title>Mosher Lawns · Timekeeper</title>
+    <!-- Defer both shell modules until parsing is complete; index.js then initializes on DOM ready. -->
     <script type="module" src="./scripts/admin.js?v=admin-auth-persistence-1" defer></script>
     <script type="module" src="./scripts/index.js?v=settings-live-sync-1" defer></script>
   </head>
   <body class="app-body">
     <div class="app-shell">
+      <!-- Header navigation is a disclosure: it collapses on small screens without changing route ownership. -->
       <aside class="sidebar" aria-label="Workspace navigation">
         <div class="nav-banner" id="nav-banner">
           <a class="brand" href="html/home.html" target="main-content" aria-label="Mosher Lawns home">
@@ -26,6 +30,7 @@
           <span class="nav-picker-copy"><span class="nav-picker-caption">Pages</span><span class="nav-picker-label">Home</span></span>
           <span class="nav-picker-chevron" aria-hidden="true">⌄</span>
         </button>
+        <!-- Groups and page buttons are the shell route allow-list; index.js maps data-page values into the iframe. -->
         <nav class="sidebar-nav" id="navigation-pages" aria-label="Main navigation" hidden>
           <section class="nav-group" aria-labelledby="nav-workspace-toggle">
             <h2 class="nav-group-heading">
@@ -86,6 +91,7 @@
 
       </aside>
 
+      <!-- The main column keeps title/date chrome outside the workspace document. -->
       <div class="app-main">
         <header class="topbar">
           <div>
@@ -97,9 +103,11 @@
           </div>
         </header>
 
+        <!-- Same-origin pages load here so the shell can observe in-frame navigation and share settings. -->
         <main class="workspace-frame">
           <iframe name="main-content" title="Timekeeper workspace" src="html/home.html"></iframe>
         </main>
+        <!-- Footer links remain outside the iframe and remain available across workspace pages. -->
         <footer class="site-footer">
           <span class="site-footer-link">© 2026 GickiStudios</span>
           <a class="site-footer-app-link" href="https://github.com/GickiAnarchy/timekeeper/releases/download/v1.5/Mosher_Lawns_Time_v1.5.1_1792472720850.apk" target="_blank" rel="noopener noreferrer" download><u>Get the app</u></a>

@@ -1,4 +1,6 @@
 /* Shared by the full schedule and Home; text labels carry meaning without color. */
+/* Urgency levels are expressed as custom properties so the same card rules can
+   vary border weight, accent color, and background without duplicating layout. */
 .urgency-week { --urgency-line: var(--green-line); --urgency-width: 2px; }
 .urgency-soon { --urgency-line: var(--amber); --urgency-width: 3px; }
 .urgency-tomorrow { --urgency-line: var(--amber); --urgency-width: 4px; --urgency-background: var(--amber-soft); }
@@ -25,6 +27,9 @@
 :is(.urgency-today, .urgency-overdue) .date-tile { color: var(--red); background: var(--red-soft); border-color: var(--red); }
 .urgency-label { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
 
+/* The overdue alert is hidden by default and revealed by planned.js when its
+   derived message is non-empty. The guide explains the visual scale for users
+   who cannot rely on color alone. */
 .planned-overdue-alert {
   margin: 0 0 16px;
   padding: 14px 16px;
@@ -41,6 +46,8 @@
 .urgency-guide { margin: 0 0 14px; color: var(--ink-soft); font-size: 11px; }
 
 @media (max-width: 520px) {
+  /* Legacy planned-job items use a flex layout; on phones their urgency label
+     wraps below the main copy while current job cards retain their grid rules. */
   .planned-job-item[class*="urgency-"] { flex-wrap: wrap; }
   .planned-job-item .job-copy { flex-basis: calc(100% - 80px); }
   .planned-job-item .urgency-label { margin-inline-start: 68px; }

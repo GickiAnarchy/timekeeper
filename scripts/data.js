@@ -1,5 +1,10 @@
 import { store } from './models.js';
 
+/*
+ * The page waits for its DOM before looking up controls. It first hydrates only
+ * the employee and customer maps, then wires forms and delegated delete clicks;
+ * each successful store mutation is followed by a local re-render.
+ */
 document.addEventListener('DOMContentLoaded', async () => {
   await store.loadPageData({ employees: true, customers: true });
 
@@ -15,6 +20,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const custNote = document.getElementById('cust-note');
   const custBillingRate = document.getElementById('cust-billing-rate');
 
+  /* Rebuild the employee list from the store so the UI has one rendering path
+   * for initial data and for the add/delete mutations below. */
   function renderEmpList() {
     if (!empList) return;
 
@@ -47,6 +54,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
+  /* Rebuild customer rows, including optional location/note text. textContent is
+   * deliberate here: persisted notes are displayed as text, not interpreted HTML. */
   function renderCustList() {
     if (!custList) return;
 
@@ -89,6 +98,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
+  /* Validate browser input at the boundary, then let AppDataStore enforce the
+   * same uniqueness/persistence rules before refreshing the employee list. */
   empForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const name = empName.value.trim();
@@ -115,6 +126,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
+  /* One listener handles all current and future employee delete buttons. The
+   * confirmation protects the destructive store.deleteEmployee call. */
   empList?.addEventListener('click', async (event) => {
     const button = event.target.closest('button[data-id]');
     if (!button) return;
@@ -128,6 +141,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
+  /* Customer submission normalizes empty optional billing input to null, while
+   * the store performs duplicate checks and writes the record to Firestore. */
   custForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const name = custName.value.trim();
@@ -152,6 +167,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
+  /* Delegate customer deletion from the list container so re-rendering does not
+   * require reattaching a listener to every row. */
   custList?.addEventListener('click', async (event) => {
     const button = event.target.closest('button[data-id]');
     if (!button) return;

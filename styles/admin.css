@@ -1,5 +1,7 @@
+/* Admin styles build on the shared design tokens and controls from ui.css. */
 @import url('./ui.css');
 
+/* Page shell and owner header. */
 .admin-page {
   width: min(100%, 980px);
   margin: 0 auto;
@@ -56,6 +58,7 @@
   font-weight: 700;
 }
 
+/* Collapsible management sections share a consistent heading and card treatment. */
 .admin-section { margin-top: 22px; }
 .admin-heading { margin: 0 0 12px; }
 
@@ -96,6 +99,7 @@
 .quote-management-note { margin: 0 0 10px; color: var(--muted); font-size: .88rem; }
 .admin-status { margin: 0 0 14px; color: var(--green-deep); font-size: .88rem; font-weight: 650; }
 
+/* Quote list and form layout: the list is rebuilt by admin.js, while these rules keep long sourced text usable. */
 .quote-list {
   display: grid;
   gap: 10px;
@@ -171,6 +175,7 @@
 .quote-form-error { min-height: 1.4em; margin: 10px 0; color: var(--red); font-size: .84rem; }
 .quote-form-actions { margin-top: 6px; }
 
+/* Authentication dialog remains modal while the protected main content is hidden. */
 .admin-auth-dialog {
   width: min(92vw, 460px);
   max-width: none;
@@ -197,6 +202,7 @@
   height: auto;
 }
 
+/* People tables and the shared edit dialog. Horizontal scrolling preserves readable columns on narrow screens. */
 .people-management-note,
 .customer-rate-note {
   margin: 0 0 12px;
@@ -298,6 +304,7 @@
 .admin-button:disabled { cursor: not-allowed; opacity: .58; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
+/* Small-screen adaptations stack quote actions without changing their semantics. */
 @media (max-width: 620px) {
   .admin-page { padding: 16px 13px 28px; }
   .quote-item { flex-direction: column; gap: 12px; }
@@ -305,6 +312,7 @@
   .quote-item-actions .admin-button { flex: 1; }
 }
 
+/* At the narrowest width, forms become one-column and action buttons become full width. */
 @media (max-width: 420px) {
   .quote-form-grid { grid-template-columns: 1fr; }
   .quote-field-wide { grid-column: auto; }

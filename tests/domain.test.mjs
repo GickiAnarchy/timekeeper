@@ -26,6 +26,7 @@ import {
 
 const date = value => new Date(value);
 
+// Regression case: ledger entries sort newest first, then by entry index, without mutating the source.
 test('ledger entries sort newest first, then by entry index, without mutating the source', () => {
   const entries = [
     { id: 'older', date: '2026-10-08', index: 4 },
@@ -40,6 +41,7 @@ test('ledger entries sort newest first, then by entry index, without mutating th
   assert.equal(entries[0].id, 'older');
 });
 
+// Regression case: table sorting handles text, numeric, and date values without mutating rows or moving blanks first.
 test('table sorting handles text, numeric, and date values without mutating rows or moving blanks first', () => {
   const rows = [
     { name: 'Item 12', amount: 12, date: '2026-10-09' },
@@ -59,6 +61,7 @@ test('table sorting handles text, numeric, and date values without mutating rows
   assert.deepEqual(rows.map(row => row.name), ['Item 12', 'item 2', 'Alpha']);
 });
 
+// Regression case: ledger hour totals exclude advances and ignore invalid hour values.
 test('ledger hour totals exclude advances and ignore invalid hour values', () => {
   assert.equal(sumLedgerHours([
     { type: 'normal', hours: 3.5 },
@@ -68,6 +71,7 @@ test('ledger hour totals exclude advances and ignore invalid hour values', () =>
   ]), 5.5);
 });
 
+// Regression case: ledger balances are calculated in integer cents with adjustments and advances as deductions.
 test('ledger balances are calculated in integer cents with adjustments and advances as deductions', () => {
   assert.equal(ledgerBalanceCents([
     { type: 'normal', amount: 10.10 },
@@ -83,6 +87,7 @@ test('ledger balances are calculated in integer cents with adjustments and advan
   assert.equal(signedLedgerAmount({ type: 'adjustment', amount: -8.5 }), -8.5);
 });
 
+// Regression case: saved non-work shifts may use equal times while work shifts still need positive duration.
 test('saved non-work shifts may use equal times while work shifts still need positive duration', () => {
   const sameTime = date('2026-10-09T09:00:00Z');
   const validated = validateShiftTimeRange(sameTime, sameTime, true);
@@ -93,12 +98,14 @@ test('saved non-work shifts may use equal times while work shifts still need pos
   assert.throws(() => validateShiftTimeRange(null, sameTime, true), /valid start and end times/);
 });
 
+// Regression case: shift timestamp validation requires a real date and clock time rather than loose date parsing.
 test('shift timestamp validation requires a real date and clock time rather than loose date parsing', () => {
   assert.throws(() => validateShiftTimeRange('2026-10-09', '2026-10-09T12:00:00Z'), /valid start and end times/);
   assert.throws(() => validateShiftTimeRange('next Friday at noon', '2026-10-09T12:00:00Z'), /valid start and end times/);
   assert.throws(() => validateShiftTimeRange('2026-02-30T09:00:00Z', '2026-02-30T10:00:00Z'), /valid start and end times/);
 });
 
+// Regression case: shift normalization preserves valid open clock-in records and equal-time non-work records.
 test('shift normalization preserves valid open clock-in records and equal-time non-work records', () => {
   const openShift = normalizeShiftRecord({
     id: 'open-1', employeeId: 'employee-1', custId: 'customer-1',
@@ -123,6 +130,7 @@ test('shift normalization preserves valid open clock-in records and equal-time n
   assert.equal(equalTime.clockInTime, equalTime.clockOutTime);
 });
 
+// Regression case: shift normalization rejects missing references, bad dates, invalid break ranges, and invalid paid hours.
 test('shift normalization rejects missing references, bad dates, invalid break ranges, and invalid paid hours', () => {
   const shift = {
     id: 'shift-1', employeeId: 'employee-1', custId: 'customer-1',
@@ -146,6 +154,7 @@ test('shift normalization rejects missing references, bad dates, invalid break r
   ] }), /cannot overlap/);
 });
 
+// Regression case: shift import normalization rejects duplicate IDs and missing directory references before writes.
 test('shift import normalization rejects duplicate IDs and missing directory references before writes', () => {
   const row = {
     id: 'shift-1', employeeId: 'employee-1', custId: 'customer-1',
@@ -157,6 +166,7 @@ test('shift import normalization rejects duplicate IDs and missing directory ref
   assert.throws(() => normalizeShiftRecords([row, row], options), /duplicate ID/);
 });
 
+// Regression case: ledger deletion planning renumbers only the affected employee without mutating saved rows.
 test('ledger deletion planning renumbers only the affected employee without mutating saved rows', () => {
   const entries = [
     { id: 'first', employeeId: 'employee-1', index: 1 },
@@ -174,6 +184,7 @@ test('ledger deletion planning renumbers only the affected employee without muta
   assert.equal(planLedgerEntryDeletion(entries, 'missing'), null);
 });
 
+// Regression case: completed shifts can be converted to payroll ledger entries without changing the source shift.
 test('completed shifts can be converted to payroll ledger entries without changing the source shift', () => {
   const start = new Date(2026, 9, 9, 9, 0);
   const end = new Date(2026, 9, 9, 12, 0);
@@ -200,6 +211,7 @@ test('completed shifts can be converted to payroll ledger entries without changi
   assert.equal(shift.isPaid, undefined);
 });
 
+// Regression case: an incomplete or invalid shift cannot be converted to a ledger entry.
 test('an incomplete or invalid shift cannot be converted to a ledger entry', () => {
   assert.throws(() => makeShiftLedgerEntryData({
     id: 'open-shift',
@@ -209,6 +221,7 @@ test('an incomplete or invalid shift cannot be converted to a ledger entry', () 
   }), /completed shift with an employee/);
 });
 
+// Regression case: quarter-hour rounding preserves the nearest/down/up behavior at boundaries.
 test('quarter-hour rounding preserves the nearest/down/up behavior at boundaries', () => {
   assert.equal(roundTo15Minutes(date('2026-10-09T09:07:00Z')).toISOString(), '2026-10-09T09:00:00.000Z');
   assert.equal(roundTo15Minutes(date('2026-10-09T09:08:00Z')).toISOString(), '2026-10-09T09:15:00.000Z');
@@ -216,6 +229,7 @@ test('quarter-hour rounding preserves the nearest/down/up behavior at boundaries
   assert.equal(roundUp15Minutes(date('2026-10-09T09:00:01Z')).toISOString(), '2026-10-09T09:15:00.000Z');
 });
 
+// Regression case: actual shift hours support overnight shifts and subtract breaks across midnight.
 test('actual shift hours support overnight shifts and subtract breaks across midnight', () => {
   const hours = actualShiftHours(
     '2026-10-08T22:00:00Z',
@@ -225,6 +239,7 @@ test('actual shift hours support overnight shifts and subtract breaks across mid
   assert.equal(hours, 7.5);
 });
 
+// Regression case: breaks are clipped to the shift and overlapping break records are not double-subtracted.
 test('breaks are clipped to the shift and overlapping break records are not double-subtracted', () => {
   const hours = actualShiftHours(
     '2026-10-09T09:00:00Z',
@@ -237,6 +252,7 @@ test('breaks are clipped to the shift and overlapping break records are not doub
   assert.equal(hours, 1);
 });
 
+// Regression case: a TBD date has no due or overdue state, including when the value is null.
 test('a TBD date has no due or overdue state, including when the value is null', () => {
   const today = date('2026-10-09T12:00:00');
   assert.equal(plannedDateStatus(null, today), 'tbd');
@@ -245,6 +261,7 @@ test('a TBD date has no due or overdue state, including when the value is null',
   assert.equal(plannedDateStatus('2026-10-08T12:00:00', today), 'overdue');
 });
 
+// Regression case: a shift cannot be attached to two invoices and linked lines preserve audit snapshots.
 test('a shift cannot be attached to two invoices and linked lines preserve audit snapshots', () => {
   const shift = {
     id: 'shift-1',
@@ -268,6 +285,7 @@ test('a shift cannot be attached to two invoices and linked lines preserve audit
   assert.equal(shiftInvoiceLineStatus(line, editedShift), 'changed');
 });
 
+// Regression case: invoice display groups linked labor by employee while retaining each shift and exact totals.
 test('invoice display groups linked labor by employee while retaining each shift and exact totals', () => {
   const items = [
     { name: 'Labor · Oct 9 · Alice (1.25 h × $40.00/h)', value: 50, shiftId: 's1', billedHours: 1.25, shiftSnapshot: { employeeId: 'e1' } },
@@ -290,6 +308,7 @@ test('invoice display groups linked labor by employee while retaining each shift
   assert.equal(rows[2].value, 22.5);
 });
 
+// Regression case: customer rate changes reprice linked shift items on paid invoices without changing saved hours or timestamps.
 test('customer rate changes reprice linked shift items on paid invoices without changing saved hours or timestamps', () => {
   const line = makeShiftInvoiceLine({
     id: 'shift-rate-1',
@@ -316,6 +335,7 @@ test('customer rate changes reprice linked shift items on paid invoices without 
   assert.equal(invoice.isPaid, true);
 });
 
+// Regression case: reverting a paid invoice changes only its paid flag and preserves payment lines and all other data.
 test('reverting a paid invoice changes only its paid flag and preserves payment lines and all other data', async () => {
   const invoice = {
     id: 'invoice-1',
@@ -341,6 +361,7 @@ test('reverting a paid invoice changes only its paid flag and preserves payment 
   assert.deepEqual(invoice.items, original.items);
 });
 
+// Regression case: invoice paid-status change restores its previous flag when persistence fails.
 test('invoice paid-status change restores its previous flag when persistence fails', async () => {
   const invoice = { id: 'invoice-2', isPaid: true, items: [{ name: 'Payment', type: 'payment', value: 10 }] };
   const original = structuredClone(invoice);
@@ -352,6 +373,7 @@ test('invoice paid-status change restores its previous flag when persistence fai
   assert.deepEqual(invoice, original);
 });
 
+// Regression case: legacy linked labor without saved hours can use its source shift to get repriced.
 test('legacy linked labor without saved hours can use its source shift to get repriced', () => {
   const shift = {
     id: 'legacy-shift',
@@ -369,6 +391,7 @@ test('legacy linked labor without saved hours can use its source shift to get re
   assert.equal(repriced.shiftSnapshot.employeeId, 'employee-1');
 });
 
+// Regression case: repricing refuses to commit an unverifiable legacy shift with no saved or source hours.
 test('repricing refuses to commit an unverifiable legacy shift with no saved or source hours', () => {
   assert.throws(
     () => repriceInvoiceShiftItems({ items: [{ shiftId: 'deleted-shift', value: 165 }] }, 80),

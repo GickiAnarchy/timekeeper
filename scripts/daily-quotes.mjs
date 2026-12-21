@@ -7,6 +7,7 @@ const LINCOLN_SOURCE = 'https://www.gutenberg.org/files/3253/3253-h/3253-h.htm';
 const MISC_SOURCE = 'https://www.youtube.com/mindofmagick';
 
 // Classic entries are from pre-1929 public-domain works; creator quote links use their supplied source URLs.
+/* The immutable starter rotation is used when no shared list is available. Runtime edits are normalized separately before persistence. */
 export const DAILY_QUOTES = Object.freeze([
   Object.freeze({ text: 'I went to the woods because I wished to live deliberately.', author: 'Henry David Thoreau', work: 'Walden', source: WALDEN_SOURCE }),
   Object.freeze({ text: 'I know of no more encouraging fact than the unquestionable ability of man to elevate his life by a conscious endeavor.', author: 'Henry David Thoreau', work: 'Walden', source: WALDEN_SOURCE }),
@@ -32,6 +33,7 @@ export const DAILY_QUOTES = Object.freeze([
   
 ]);
 
+/* Validates and canonicalizes quote records for storage: required text is trimmed, HTTPS sources are enforced, IDs receive stable fallbacks, and duplicates are rejected. */
 export function normalizeDailyQuotes(quotes) {
   if (!Array.isArray(quotes) || quotes.length === 0) {
     throw new Error('At least one daily quote must remain.');
@@ -68,6 +70,7 @@ export function normalizeDailyQuotes(quotes) {
   return normalized;
 }
 
+/* Converts a valid Date into an ISO-like calendar key in the configured local zone, avoiding UTC-midnight errors around the user's day. */
 export function dateKeyInTimeZone(date, timeZone = DAILY_QUOTE_TIME_ZONE) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
     throw new TypeError('A valid Date is required to select the daily quote.');
@@ -83,6 +86,7 @@ export function dateKeyInTimeZone(date, timeZone = DAILY_QUOTE_TIME_ZONE) {
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
+/* Produces a deterministic unsigned day hash; selectDailyQuote uses it to vary choices without storing per-day state. */
 function hashCalendarDay(dayNumber) {
   let hash = dayNumber | 0;
   hash ^= hash >>> 16;
@@ -93,6 +97,7 @@ function hashCalendarDay(dayNumber) {
   return hash >>> 0;
 }
 
+/* Selects a deterministic quote for a calendar day. Adjacent days use disjoint even/odd index groups, guaranteeing a different quote when at least two entries exist. */
 export function selectDailyQuote(date = new Date(), quotes = DAILY_QUOTES, timeZone = DAILY_QUOTE_TIME_ZONE) {
   if (!Array.isArray(quotes) || quotes.length === 0) {
     throw new TypeError('At least one quote is required.');

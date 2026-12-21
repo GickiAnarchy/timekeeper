@@ -1,4 +1,6 @@
-// Shared date and display helpers keep the optional calendar view consistent on every page.
+/* Shared date and display helpers keep the optional calendar view consistent on every page.
+ * Owning pages provide records and summaries; this module owns date normalization, grid
+ * rendering, and list/calendar interaction state. */
 const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const fullDateFormatter = new Intl.DateTimeFormat(undefined, {
   weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
@@ -7,6 +9,8 @@ const monthFormatter = new Intl.DateTimeFormat(undefined, { month: 'long', year:
 
 // Calendar dates are normalized to local noon so date-only records never shift across time zones.
 export function normalizeCalendarDate(value) {
+  /* Convert supported date inputs to a local-noon Date. Returning null is the validation signal
+   * used by callers for missing, impossible, or otherwise invalid values. */
   // Firestore snapshots provide Timestamp instances, which must be converted
   // explicitly; otherwise new Date(timestamp) is an Invalid Date.
   const source = typeof value?.toDate === 'function' ? value.toDate() : value;
@@ -29,18 +33,22 @@ export function normalizeCalendarDate(value) {
 }
 
 export function calendarDateKey(value) {
+  // Stable YYYY-MM-DD keys group records and identify selected day buttons.
   const date = normalizeCalendarDate(value);
   if (!date) return '';
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
 export function calendarMonthLabel(value) {
+  // Format a valid date for the month heading; invalid input intentionally produces no label.
   const date = normalizeCalendarDate(value);
   return date ? monthFormatter.format(new Date(date.getFullYear(), date.getMonth(), 1, 12)) : '';
 }
 
 // Move by whole calendar months while keeping the selected day where possible.
 export function moveCalendarMonth(value, amount) {
+  /* Called by previous/next handlers. Starting at the first of the target month allows dates
+   * such as January 31 to be clamped safely when the destination month is shorter. */
   const date = normalizeCalendarDate(value) || normalizeCalendarDate(new Date());
   const targetFirst = new Date(date.getFullYear(), date.getMonth() + Number(amount || 0), 1, 12);
   const finalDay = new Date(targetFirst.getFullYear(), targetFirst.getMonth() + 1, 0).getDate();
@@ -48,6 +56,7 @@ export function moveCalendarMonth(value, amount) {
 }
 
 function createElement(documentRef, tagName, className = '') {
+  // Injecting the document keeps rendering usable both in the browser and in test doubles.
   const element = documentRef.createElement(tagName);
   if (className) element.className = className;
   return element;
@@ -63,6 +72,8 @@ export function renderCalendarGrid({
   selectedDate,
   documentRef = globalThis.document
 }) {
+  /* Build the complete accessible month grid from records already held by the page. Records are
+   * indexed by date first; rendering replaces children but never fetches or writes persistence. */
   if (!container || !documentRef) return;
   const monthDate = normalizeCalendarDate(month) || normalizeCalendarDate(new Date());
   const selectedKey = calendarDateKey(selectedDate);
@@ -140,10 +151,13 @@ export function setupCalendarDisplay({
   initialDate = new Date(),
   documentRef = globalThis.document
 }) {
+  /* Connect page controls to the shared renderer. Callers supply record access and selected-day
+   * details; this function retains the active view/date and refreshes after each state change. */
   let selectedDate = normalizeCalendarDate(initialDate) || normalizeCalendarDate(new Date());
   let activeView = 'list';
 
   function refresh() {
+    // Re-read records so filtering or edits made by the owning page appear on the next render.
     const records = getRecords?.() || [];
     if (monthLabel) monthLabel.textContent = calendarMonthLabel(selectedDate);
     renderCalendarGrid({
@@ -161,6 +175,7 @@ export function setupCalendarDisplay({
   }
 
   function setView(view) {
+    // Normalize unknown values to list and synchronize button ARIA state with panel visibility.
     activeView = view === 'calendar' ? 'calendar' : 'list';
     const showCalendar = activeView === 'calendar';
     if (listButton) listButton.setAttribute('aria-pressed', String(!showCalendar));

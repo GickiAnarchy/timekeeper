@@ -1,13 +1,22 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
+// This script is evaluated before the app module and establishes the repositories and build plugins
+// that modules can use. It does not contain the app's runtime dependencies; those belong to the
+// module-level build.gradle files.
 
 buildscript {
     
+    // These repositories are used while Gradle resolves build-time plugins and their dependencies.
+    // google() supplies Android/Google artifacts, while mavenCentral() supplies general libraries.
     repositories {
         google()
         mavenCentral()
     }
     dependencies {
+        // The Android Gradle Plugin turns the Android module configuration into build variants,
+        // APKs, and related tasks; this classpath is consumed during Gradle configuration.
         classpath 'com.android.tools.build:gradle:8.13.0'
+        // The Google Services plugin processes Google service configuration for Android modules
+        // when a module applies it (for example, to integrate Firebase services).
         classpath 'com.google.gms:google-services:4.4.4'
 
         // NOTE: Do not place your application dependencies here; they belong
@@ -15,15 +24,21 @@ buildscript {
     }
 }
 
+// Import the shared SDK and library version values so the app and plugin modules use one source
+// of truth. The ext properties become available to scripts evaluated after this statement.
 apply from: "variables.gradle"
 
 allprojects {
+    // Make the same artifact repositories available to every project in this Gradle build,
+    // including :app and the generated Capacitor/Cordova plugin project.
     repositories {
         google()
         mavenCentral()
     }
 }
 
+// Provides the conventional cleanup task. When invoked, Gradle deletes the root build directory
+// and its generated outputs; it does not alter source files or dependency configuration.
 task clean(type: Delete) {
     delete rootProject.buildDir
 }

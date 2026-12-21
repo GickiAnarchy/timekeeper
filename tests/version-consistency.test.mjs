@@ -4,9 +4,15 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// Resolve all artifacts from the repository root, independent of the process's
+// current working directory. The test compares release metadata across build inputs.
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+// package.json and package-lock.json are strict JSON, so parsing (rather than
+// searching text) verifies the actual version fields consumed by npm tooling.
 const packageJson = JSON.parse(readFileSync(join(projectRoot, 'package.json'), 'utf8'));
 const packageLock = JSON.parse(readFileSync(join(projectRoot, 'package-lock.json'), 'utf8'));
+// The web badge and Android Gradle file are text formats; their version values are
+// extracted by the assertions below to model what users see and what Gradle builds.
 const appMarkup = readFileSync(join(projectRoot, 'index.html'), 'utf8');
 const androidGradle = readFileSync(join(projectRoot, 'android', 'app', 'build.gradle'), 'utf8');
 
@@ -14,6 +20,8 @@ const androidGradle = readFileSync(join(projectRoot, 'android', 'app', 'build.gr
 // before this update (release v1.5, artifact versionName 1.5.1).
 const previousReleasedVersionCode = 10501;
 
+// This test follows the release version from npm metadata to the lockfile, visible
+// web badge, and Android versionName. A mismatch would produce inconsistent builds.
 test('web, npm, and Android source versions stay aligned', () => {
   const appBadge = appMarkup.match(/<span\b[^>]*id="version-badge"[^>]*>([^<]+)<\/span>/)?.[1];
   const androidVersionName = androidGradle.match(/\bversionName\s+"([^"]+)"/)?.[1];
@@ -25,6 +33,8 @@ test('web, npm, and Android source versions stay aligned', () => {
   assert.equal(androidVersionName, packageJson.version);
 });
 
+// versionCode is a separate Android upgrade signal: unlike versionName, it must
+// increase numerically so devices accept the new APK as an upgrade.
 test('Android versionCode is safely higher than the previously released APK', () => {
   const versionCode = Number(androidGradle.match(/\bversionCode\s+(\d+)/)?.[1]);
 

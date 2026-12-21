@@ -1,13 +1,24 @@
+/*
+ * Home is the dashboard composition layer: it reads the shared store, derives
+ * the small summaries shown here, and renders DOM nodes rather than embedding
+ * data in the HTML. The page waits for DOMContentLoaded below because its
+ * module is deferred and all output elements must exist before rendering.
+ */
 import { loadDailyQuotes, store } from './models.js';
 import { DAILY_QUOTES, selectDailyQuote } from './daily-quotes.mjs';
 import { plannedJobUrgency, updatePlannedAlert, watchPlannedDayChange } from './planned.js';
 import { ledgerBalanceCents } from './domain.mjs';
 
+/* Locale-aware formatters keep presentation rules in one place; calculations
+ * remain numeric until the final rendering step. */
 const hourFormat = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 const jobDateFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 const currencyFormat = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' });
 
+/* Build a small DOM element with optional class/text content. Render functions
+ * use this helper so dynamic text goes through textContent instead of HTML,
+ * avoiding accidental markup interpretation. */
 function makeElement(tag, className, text) {
   const element = document.createElement(tag);
   if (className) element.className = className;
@@ -15,12 +26,18 @@ function makeElement(tag, className, text) {
   return element;
 }
 
+/* Normalize persisted date strings and Date instances for safe arithmetic.
+ * Invalid or missing values become null, allowing callers to use explicit
+ * fallbacks rather than propagating NaN through totals and sort order. */
 function validDate(value) {
   if (!value) return null;
   const date = value instanceof Date ? value : new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+/* Return worked milliseconds overlapping the requested time window. Open
+ * shifts/breaks are measured through `now`, and each overlapping break is
+ * subtracted. renderOverview calls this for today and week totals. */
 function shiftHoursInRange(shift, rangeStart, rangeEnd, now) {
   const start = validDate(shift.clockInTime);
   if (!start) return 0;
@@ -41,10 +58,12 @@ function shiftHoursInRange(shift, rangeStart, rangeEnd, now) {
   return Math.max(0, workedMs);
 }
 
+/* Convert an elapsed duration into the dashboard's one-decimal hour label. */
 function hoursLabel(milliseconds) {
   return `${hourFormat.format(milliseconds / 3_600_000)} h`;
 }
 
+/* Produce a compact human-readable duration for an active shift's metadata. */
 function elapsedLabel(milliseconds) {
   const totalMinutes = Math.max(0, Math.floor(milliseconds / 60_000));
   const hours = Math.floor(totalMinutes / 60);
@@ -53,10 +72,14 @@ function elapsedLabel(milliseconds) {
   return minutes ? `${hours}h ${minutes}m elapsed` : `${hours}h elapsed`;
 }
 
+/* Identify shifts that have a valid start but no valid clock-out. This shared
+ * predicate drives both the count/list and the bulk clock-out action. */
 function isActive(shift) {
   return Boolean(validDate(shift.clockInTime) && !validDate(shift.clockOutTime));
 }
 
+/* Create an empty-state navigation link that stays inside the application's
+ * main-content frame, matching the static dashboard links in home.html. */
 function makeLink(text, href) {
   const link = makeElement('a', 'empty-state-link', text);
   link.href = href;
@@ -64,6 +87,10 @@ function makeLink(text, href) {
   return link;
 }
 
+/* The page's single controller: cache output targets, render quote/data
+ * sections, then subscribe to periodic and planned-day refreshes. Store data
+ * is loaded before the three data panels render; failures leave useful
+ * in-place messages instead of throwing an unhandled initialization error. */
 document.addEventListener('DOMContentLoaded', async () => {
   const todayHours = document.getElementById('today-hours');
   const todayHoursNote = document.getElementById('today-hours-note');
@@ -75,6 +102,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   const ledgerList = document.getElementById('ledger-work-list');
   let dailyQuotes = DAILY_QUOTES;
   
+  /* Select today's quote from the current list and update all quote fields.
+   * The built-in list renders immediately; the shared list replaces it when
+   * loadDailyQuotes resolves, and the interval keeps date changes visible. */
   function renderDailyQuote() {
     const dailyQuote = selectDailyQuote(new Date(), dailyQuotes);
     document.getElementById('daily-quote-text').textContent = dailyQuote.text;
@@ -92,6 +122,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   window.setInterval(renderDailyQuote, 60_000);
   
+  /* Derive and render time-based dashboard metrics and active-shift rows.
+   * This is called after store.loadPageData and every minute so open shifts
+   * advance without a full reload. The bulk action is wired during rendering,
+   * because its button belongs to the current list DOM. */
   function renderOverview() {
     const now = new Date();
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -139,6 +173,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     clockOutAllBtn.textContent = "Clock Out All";
     clockOutAllBtn.type = 'button';
     clockOutAllBtn.className = 'clock-out-all-btn';
+    /* Stop every shift represented at click time, persist them as one batch,
+     * and restore the captured in-memory state if persistence fails. The
+     * render after success rebuilds the list and removes the action if no
+     * active shifts remain. */
     clockOutAllBtn.addEventListener('click', async () => {
       const activeShifts = store.shifts.filter(isActive).sort((a, b) =>
         (validDate(a.clockInTime)?.getTime() || 0) - (validDate(b.clockInTime)?.getTime() || 0));
@@ -180,6 +218,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     activeList.appendChild(clockOutAllAction);
   }
   
+  /* Render at most three incomplete planned jobs that are overdue or due
+   * within seven days. plannedJobUrgency supplies the shared urgency label;
+   * this function owns only filtering, ordering, and DOM presentation. */
   function renderPlannedJobs() {
     upcomingList.replaceChildren();
     updatePlannedAlert(document.getElementById('planned-overdue-alert'), store.plannedJobs);
@@ -220,6 +261,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
   
+  /* Summarize non-zero employee ledger balances, largest absolute balance
+   * first, and link each row to that employee's ledger. A partial-load flag
+   * takes precedence so an incomplete balance is never presented as complete. */
   function renderLedgerWork() {
     ledgerList.replaceChildren();
     if (store.loadFailures?.length) {
@@ -260,6 +304,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
   
+  /* Load all datasets needed by the dashboard in one store call. Only after
+   * that succeeds do the panels render and their refresh observers start. */
   try {
     await store.loadPageData({ employees: true, customers: true, shifts: true, ledger: true, planned: true });
     renderOverview();

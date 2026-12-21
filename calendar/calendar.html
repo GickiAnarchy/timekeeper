@@ -2,6 +2,7 @@
 <html lang="en">
 
 <head>
+  <!-- The standalone page uses its local stylesheet and deferred module scripts. -->
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Calendar</title>
@@ -11,7 +12,7 @@
 </head>
 
 <body>
-  
+  <!-- Month heading, weekday labels, and the script-populated seven-column day grid. -->
   <div class="calendar">
     <div class="month" id="month">
       <span id="month-text">Yeah</span>
@@ -22,6 +23,7 @@
     <div id="days-container" class="days-grid"></div>
   </div>
   
+  <!-- Reserved container for future day details; the current script reports selections with alerts. -->
   <dialog class="day-info-modal" id="info-modal">
     
   </dialog>

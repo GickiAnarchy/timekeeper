@@ -1,3 +1,4 @@
+/* These tests cover invoice compatibility and browser-facing source contracts that are hard to import directly in Node. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -13,6 +14,7 @@ import {
   plannedJobsForCompletedShift
 } from '../scripts/domain.mjs';
 
+// Resolve fixtures from the repository root so tests are independent of cwd.
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const readProjectFile = (...parts) => readFileSync(join(projectRoot, ...parts), 'utf8');
 const modelsSource = readProjectFile('scripts', 'models.js');
@@ -20,6 +22,7 @@ const invoiceSection = modelsSource.match(/\/\/ INVOICE MODEL BEGIN\n([\s\S]*?)\
 assert.ok(invoiceSection, 'Invoice model should stay in models.js');
 const Invoice = new Function('createInvoiceItem', 'invoiceTotal', `${invoiceSection[1].replace('export class Invoice', 'class Invoice')}\nreturn Invoice;`)(createInvoiceItem, invoiceTotal);
 
+// Create the minimal planned-job shape needed to exercise candidate filtering.
 function job(id, customerId, date, description = id, isComplete = false) {
   return {
     id,
@@ -30,6 +33,7 @@ function job(id, customerId, date, description = id, isComplete = false) {
   };
 }
 
+// Verify current and legacy addItem forms, payment sign convention, and validation.
 test('Invoice.addItem accepts (name, type, value), defaults to General, and nets positive Payment amounts out', () => {
   const invoice = new Invoice({ id: 'customer-1' }, [], 'invoice-1');
   invoice.addItem('Service', 'general', 100);
@@ -50,6 +54,7 @@ test('Invoice.addItem accepts (name, type, value), defaults to General, and nets
   assert.throws(() => invoice.addItem('Invalid amount', 'general', Number.NaN), /valid invoice item amount/);
 });
 
+// Cross-realm Map coverage protects customer lookup across browser/module boundaries.
 test('invoice creation resolves a customer held in a Map from another window realm', () => {
   const customer = { id: 'customer-1', name: 'Customer One' };
   const sharedCustomers = vm.runInNewContext('new Map([["customer-1", customer]])', { customer });
@@ -63,6 +68,7 @@ test('invoice creation resolves a customer held in a Map from another window rea
   assert.doesNotMatch(invoiceSource, /store\.customers instanceof Map/);
 });
 
+// Grouping must preserve source indices while aggregating expandable labor rows by employee.
 test('invoice type groups retain original item indices and employee-grouped expandable labor data', () => {
   const items = [
     { name: 'General line', value: 10 },
@@ -88,6 +94,7 @@ test('invoice type groups retain original item indices and employee-grouped expa
   assert.equal(groups[2].rows[0].indices[0], 1);
 });
 
+// Source-shape checks lock the DOM/controller/style contract for grouped invoice UI.
 test('invoice UI removes Add Payment, offers a Payment line type, and renders collapsible type sections', () => {
   const markup = readProjectFile('html', 'invoice.html');
   const script = readProjectFile('scripts', 'invoice.js');
@@ -103,6 +110,7 @@ test('invoice UI removes Add Payment, offers a Payment line type, and renders co
   assert.match(script, /className = 'invoice-shift-details'/);
 });
 
+// Ensure paid-state persistence remains narrow and does not rewrite invoice lines.
 test('paid invoices can be marked unpaid through an isPaid-only Firestore update', () => {
   const script = readProjectFile('scripts', 'invoice.js');
   const styles = readProjectFile('styles', 'invoices.css');
@@ -117,6 +125,7 @@ test('paid invoices can be marked unpaid through an isPaid-only Firestore update
   assert.match(styles, /#mark-unpaid-btn/);
 });
 
+// Candidate filtering accepts same-day/later due work but excludes mismatches and repeats.
 test('planned-job candidates match the shift customer and include due dates on the same day or later', () => {
   const shiftDate = new Date(2026, 9, 24, 17, 30);
   const shift = {
@@ -142,6 +151,7 @@ test('planned-job candidates match the shift customer and include due dates on t
   assert.deepEqual(plannedJobsForCompletedShift({ ...shift, isComplete: false }, candidates), []);
 });
 
+// Integration-shaped checks keep completion prompts explicit, deduplicated, and durable.
 test('shift completion prompts are explicit, deduplicated, and persist across normal saves and backups', () => {
   const shifts = readProjectFile('scripts', 'shifts.js');
   const clock = readProjectFile('scripts', 'clock.js');
@@ -171,6 +181,7 @@ test('shift completion prompts are explicit, deduplicated, and persist across no
 });
 
 // Imported modules are cached independently from their controller's HTML URL.
+// Cache revisions must match across HTML and imported invoice APIs to avoid mixed versions.
 test('restored invoice APIs and their controller have matching cache revisions', () => {
   const source = readProjectFile('scripts', 'invoice.js');
   const modelRevision = source.match(/from '\.\/models\.js\?v=([\w-]+)'/)?.[1];

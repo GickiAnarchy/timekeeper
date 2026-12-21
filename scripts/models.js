@@ -184,7 +184,7 @@ export async function saveDailyQuotes(quotes) {
 
 export { roundTo15Minutes, roundDown15Minutes, roundUp15Minutes };
 
-// Normalizes the name string
+// Names are compared case-insensitively after trimming, while original display casing is retained on the model.
 const normalize = (str) => (str ? str.trim().toLowerCase() : '');
 
 // Formats the datetime object
@@ -207,19 +207,24 @@ export function formatTime24(date) {
   DATA MODELS
 */
 
+/* Employee is the persisted directory model: its ID links shifts/payments, and its wage feeds shift-pay calculations. */
 export class Employee {
+  /* Accepts an optional persisted ID; new records receive a UUID and wages are coerced to numbers for arithmetic. */
   constructor(id, name, wage = 15) {
     this.id = id || crypto.randomUUID();
     this.name = name;
     this.wage = Number(wage);
   }
   
+  /* Return rounded gross pay for a duration; WorkShift.getShiftPay calls this for unpaid completed work. */
   getPay(hours) {
     return Number((this.wage * hours).toFixed(2));
   }
 }
 
+/* Customer is the persisted client/site model used by shifts, invoices, planned jobs, and the people page. */
 export class Customer {
+  /* Normalize the optional hourly rate to null or a non-negative finite number so callers share one invariant. */
   constructor(id, name, location, note = null, billingRate = null) {
     this.id = id || crypto.randomUUID();
     this.name = name;
@@ -229,6 +234,7 @@ export class Customer {
     this.billingRate = Number.isFinite(rate) && rate >= 0 ? rate : null;
   }
   
+  /* Provide the compact label used by customer dropdowns; it derives display text without changing stored data. */
   customInfo() {
     const noteString = this.note ? ` - ${this.note}` : '';
     const locString = this.location ? ` - ${this.location}` : '';
@@ -479,6 +485,7 @@ export class AppDataStore {
     this.initPromise = null;
   }
   
+  /* Load only the requested scopes. Employee/customer maps run first because shifts, invoices, and planned jobs hydrate references from them. */
   async loadPageData({
     employees = false,
     customers = false,
@@ -909,6 +916,7 @@ export class AppDataStore {
   }
   
   // EMPLOYEE --
+  /* Replace the in-memory map with Firestore documents; data.js calls this through loadPageData({ employees: true }). */
   async loadEmployees() {
     this.employees.clear();
     try {
@@ -923,6 +931,7 @@ export class AppDataStore {
     }
   }
   
+  /* Validate and deduplicate by normalized name, persist the new Employee, then update the map used by renderers/dropdowns. */
   async addEmployee(name, wage) {
     const cleanName = normalize(name);
     if (!cleanName) throw new Error("Employee name cannot be empty.");
@@ -941,6 +950,7 @@ export class AppDataStore {
     return emp;
   }
   
+  /* Validate an existing employee and write only its directory fields before updating the in-memory instance. */
   async updateEmployee(id, name, wage) {
     const employee = this.employees.get(id);
     if (!employee) throw new Error("Employee not found.");
@@ -962,6 +972,7 @@ export class AppDataStore {
     return employee;
   }
   
+  /* Delete the Firestore document first; only on success remove it from the map and report whether it existed. */
   async deleteEmployee(id) {
     if (this.employees.has(id)) {
       await deleteDoc(doc(db, "employees", id));
@@ -972,6 +983,7 @@ export class AppDataStore {
   }
   
   // CUSTOMER --
+  /* Replace the customer map from Firestore so page rendering and related models use current directory data. */
   async loadCustomers() {
     this.customers.clear();
     try {
@@ -986,6 +998,7 @@ export class AppDataStore {
     }
   }
   
+  /* Validate name/location/rate, reject duplicate name+location pairs, persist, and return the new Customer or null for duplicates. */
   async addCustomer(name, location, note = null, billingRate = null) {
     const cleanName = normalize(name);
     const cleanLocation = normalize(location);
@@ -1011,6 +1024,7 @@ export class AppDataStore {
     return site;
   }
   
+  /* Update identity and optional rate fields after validation; linked invoice repricing is delegated to the atomic helper below. */
   async updateCustomer(id, name, location, note, billingRate = undefined) {
     const customer = this.customers.get(id);
     if (!customer) throw new Error("Customer not found.");
@@ -1045,6 +1059,7 @@ export class AppDataStore {
     return true;
   }
   
+  /* Specialised rate-only path used when billing changes independently; it shares validation and invoice repricing. */
   async updateCustomerBillingRate(id, billingRate) {
     const customer = this.customers.get(id);
     if (!customer) throw new Error("Customer not found.");
@@ -1056,6 +1071,7 @@ export class AppDataStore {
     return customer;
   }
 
+  /* Atomically save customer changes and any affected invoice labor lines, then mirror the committed values in memory. */
   async updateCustomerAndLinkedInvoices(customer, id, updates, rateWasProvided) {
     const rateChanged = rateWasProvided && customer.billingRate !== updates.billingRate;
     const repricedInvoices = [];
@@ -1086,6 +1102,7 @@ export class AppDataStore {
     });
   }
   
+  /* Remove a customer from Firestore and the in-memory map; related historical records are intentionally not rewritten here. */
   async deleteCustomer(id) {
     if (this.customers.has(id)) {
       await deleteDoc(doc(db, "customers", id));
@@ -1700,6 +1717,7 @@ export function compareByFirstName(a, b) {
   return nameCollator.compare(firstA, firstB) || nameCollator.compare(nameA, nameB);
 }
 
+/* Rebuild a select from the shared employee map; callers use this after store data is loaded or refreshed. */
 export function populateEmployeeDropdowns(empDropdownElement) {
   if (!empDropdownElement) return;
   empDropdownElement.innerHTML = '<option value="">--Employee--</option>';
@@ -1711,6 +1729,7 @@ export function populateEmployeeDropdowns(empDropdownElement) {
   });
 }
 
+/* Rebuild a select from the shared customer map, using Customer.customInfo for its user-facing label. */
 export function populateCustomerDropdowns(custDropdownElement) {
   if (!custDropdownElement) return;
   custDropdownElement.innerHTML = '<option value="">--Customer--</option>';

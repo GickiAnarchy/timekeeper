@@ -1,3 +1,5 @@
+<!-- Clock-in/out page: structure only. clock.js fills employee/customer data
+     and active cards after the shared store finishes loading. -->
 <!DOCTYPE html>
 
 <html>
@@ -10,11 +12,15 @@
     <title>Mosher Lawms</title>
   </head>
   <body>
+    <!-- Input panel: employee multi-select and customer choice feed the clock-in
+         validation performed by scripts/clock.js. -->
     <div class="data-section">
       <div class="top-div">
         <h3>Clock In/Out</h3>
       </div>
       <div class="dropdowns">
+        <!-- Native details/summary supplies the expandable picker behavior; the
+             live count communicates selection changes without changing focus. -->
         <details class="employee-picker" id="employee-picker">
           <summary aria-describedby="employee-picker-help" aria-controls="employee-options">
             <span>Employees</span>
@@ -25,6 +31,8 @@
           </fieldset>
         </details>
         <small id="employee-picker-help" class="field-hint">Choose one or more employees. Everyone selected will clock in together.</small>
+        <!-- The customer select is populated from store data by clock.js; the
+             empty option intentionally leaves the required choice unselected. -->
         <label for="cust-select">Customer</label>
         <select id="cust-select">
           <option value="">--</option>
@@ -34,6 +42,8 @@
         <button id="clock-in-button" type="button">Clock In</button>
       </div>
     </div>
+    <!-- Active shifts are initially an empty-state list. The controller replaces
+         this list with cards and break/clock-out controls after loading data. -->
     <div class="active-section">
       <h3>Active Shifts</h3>
       <p id="shift-error"></p>

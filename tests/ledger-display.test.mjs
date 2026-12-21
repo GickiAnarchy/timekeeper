@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { signedLedgerAmount } from '../scripts/domain.mjs';
 
+// Browser controller code is DOM-bound, so tests extract stable helper sections from source markers.
 const ledgerSource = readFileSync(new URL('../scripts/ledger.js', import.meta.url), 'utf8');
 const labelSection = ledgerSource.match(/\/\/ LEDGER DISPLAY LABEL HELPER\n([\s\S]*?)\n\/\/ END LEDGER DISPLAY LABEL HELPER/);
 assert.ok(labelSection, 'display label helper should stay in ledger.js');
@@ -15,6 +16,7 @@ assert.ok(printSection, 'print statement helper should stay in ledger.js');
 const { createLedgerPrintDocument, saveLedgerPdfWithAppMint } = new Function('signedLedgerAmount', `${printSection[1]}\nreturn { createLedgerPrintDocument, saveLedgerPdfWithAppMint };`)(signedLedgerAmount);
 
 
+// Test-side CRC validation checks ZIP integrity without importing browser-page code.
 function crc32ForTest(bytes) {
   let crc = 0xFFFFFFFF;
   for (const byte of bytes) {
@@ -24,6 +26,7 @@ function crc32ForTest(bytes) {
   return (crc ^ 0xFFFFFFFF) >>> 0;
 }
 
+// Parse the uncompressed XLSX ZIP and verify local/central metadata before returning OOXML files.
 function readStoredZip(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const decoder = new TextDecoder();
@@ -145,6 +148,31 @@ test('PDF statement is polished, repeats headers, numbers pages where supported,
   assert.doesNotMatch(appMintHtml, /window\.print\(\)/, 'AppMint PDF rendering must not trigger a second print dialog');
 });
 
+// Regression coverage for PDF ordering: source order is preserved while dates and same-day adjustments are sorted.
+test('PDF statement sorts oldest to newest and moves same-day adjustments after other entries', () => {
+  // Deliberately scramble dates and put an adjustment before regular entries on the same day.
+  const entries = [
+    { itemLabel: 'Adjustment B', date: '2026-11-03', type: 'adjustment', amount: 2 },
+    { itemLabel: 'Newest entry', date: '2026-11-05', type: 'normal', amount: 1 },
+    { itemLabel: 'Advance same day', date: '2026-11-03', type: 'advance', amount: 1 },
+    { itemLabel: 'Oldest entry', date: '2026-11-01', type: 'normal', amount: 1 },
+    { itemLabel: 'Adjustment A', date: '2026-11-03', type: 'adjustment', amount: 2 },
+    { itemLabel: 'Normal same day', date: '2026-11-03', type: 'normal', amount: 1 },
+    { itemLabel: 'Undated entry', date: '', type: 'normal', amount: 1 }
+  ];
+  const originalOrder = entries.map(entry => entry.itemLabel);
+  const html = createLedgerPrintDocument({ owner: 'Alex Example', entries });
+  const labelsInExpectedOrder = [
+    'Oldest entry', 'Advance same day', 'Normal same day',
+    'Adjustment B', 'Adjustment A', 'Newest entry', 'Undated entry'
+  ];
+  const positions = labelsInExpectedOrder.map(label => html.indexOf(label));
+
+  assert.ok(positions.every(position => position >= 0), 'every test entry should appear in the PDF table');
+  assert.deepEqual(positions, [...positions].sort((left, right) => left - right));
+  assert.deepEqual(entries.map(entry => entry.itemLabel), originalOrder, 'PDF sorting must not mutate the source ledger');
+});
+
 test('AppMint PDF helper saves a print-safe statement to Downloads with the supplied filename', async () => {
   let request;
   const appMint = { pdf: { fromHtml: async (html, options) => {
@@ -262,6 +290,7 @@ test('XLSX preserves Unicode that resembles mojibake instead of repairing genuin
   assert.match(sheet, /Â\u00A0/);
 });
 
+// Source-shape checks protect optional-control startup behavior and all export branches.
 test('ledger export wiring preserves XLSX by default and cannot break startup without controls', () => {
   assert.match(ledgerSource, /function createLedgerWorkbookBlob/);
   assert.match(ledgerSource, /function formatLedgerCsv/);

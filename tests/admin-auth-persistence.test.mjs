@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setAdminAuthPersistence } from '../scripts/admin.js';
 
+/* The fake auth object lets tests verify that the persistence helper passes through the exact Firebase auth instance. */
 const auth = { name: 'Timekeeper Auth' };
 
+/* Builds a minimal Firebase Auth API double that records fallback order and can reject selected backends. */
 function makeApi({ fail = [] } = {}) {
   const attempts = [];
   const api = {
@@ -23,6 +25,7 @@ function makeApi({ fail = [] } = {}) {
   return { api, attempts };
 }
 
+/* The following cases specify the intended durable-first, graceful-fallback contract. */
 test('admin auth prefers browser-local persistence when it is available', async () => {
   const { api, attempts } = makeApi();
   const selected = await setAdminAuthPersistence(api, auth, () => {});

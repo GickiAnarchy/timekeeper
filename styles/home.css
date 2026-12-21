@@ -1,6 +1,10 @@
+/* Shared tokens/components come first; planned urgency states are layered in
+ * from their dedicated stylesheet so this file can focus on Home layout. */
 @import url("./ui.css");
 @import url("./planned-urgency.css");
 
+/* Page frame and hero: the dashboard is centered, fluid, and intentionally
+ * capped so the three work areas remain readable on wide screens. */
 .home-body { min-height: 100vh; min-height: 100dvh; padding: 0; }
 .home-dashboard { width: min(100%, 1080px); margin: 0 auto; padding: clamp(18px, 3vw, 30px); }
 .dashboard-hero {
@@ -27,6 +31,8 @@
 .home-action:hover { background: var(--green-deep); transform: translateY(-1px); }
 .home-action-secondary { color: var(--ink-soft); background: var(--surface); border: 1px solid var(--border); }
 .home-action-secondary:hover { color: var(--green-deep); background: var(--surface-hover); }
+/* The quote is a separate low-emphasis band; its IDs are populated by JS and
+ * its link is allowed to open a source in a new tab. */
 .daily-quote { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: start; gap: 12px; margin: 14px 0; padding: 15px 19px; background: linear-gradient(115deg, var(--surface) 0%, var(--surface-muted) 100%); border: 1px solid var(--border); border-left: 3px solid var(--green); border-radius: 14px; box-shadow: 0 4px 14px rgba(28, 52, 40, .035); }
 .quote-mark { color: var(--green); font-family: Georgia, serif; font-size: 45px; line-height: .95; }
 .quote-content { min-width: 0; margin: 0; }
@@ -44,6 +50,8 @@
 .hours-card p { margin: 0 0 2px; color: var(--muted); font-size: 10px; font-weight: 650; }
 .hours-card strong { display: block; color: var(--ink); font-size: 22px; line-height: 1.15; letter-spacing: -.04em; }
 .hours-card small { display: block; margin-top: 4px; color: var(--muted); font-size: 9px; line-height: 1.35; }
+/* Main panels share a card/list language. The ledger spans both desktop
+ * columns because its three employee summaries work best as one work queue. */
 .dashboard-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 14px; }
 .ledger-panel { grid-column: 1 / -1; }
 .dashboard-panel { min-width: 0; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-soft); }
@@ -86,6 +94,8 @@
 .ledger-panel-note { margin: 0; padding: 0 17px 13px; color: var(--muted); font-size: 11px; }
 .dashboard-footnote { margin: 12px 2px 0; color: var(--muted); font-size: 9px; }
 
+/* At tablet widths the hero stacks its actions and the panels become one
+ * column; the ledger rows also become a vertical list to avoid cramped text. */
 @media (max-width: 760px) {
   .dashboard-hero { align-items: flex-start; flex-direction: column; gap: 18px; }
   .hours-card { align-items: flex-start; flex-direction: column; gap: 9px; min-height: 122px; }
@@ -95,6 +105,8 @@
   .ledger-work-item { border-right: 0; border-bottom: 1px solid var(--border-soft); }
   .ledger-work-item:last-child { border-bottom: 0; }
 }
+/* On narrow phones, reduce outer spacing and restore a horizontal metric card
+ * so the compact values remain scannable without excessive page height. */
 @media (max-width: 520px) {
   .home-dashboard { padding: 14px; }
   .dashboard-hero { padding: 21px; border-radius: 16px; }

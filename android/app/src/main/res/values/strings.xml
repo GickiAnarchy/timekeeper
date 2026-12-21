@@ -1,7 +1,12 @@
 <?xml version='1.0' encoding='utf-8'?>
+<!-- Centralized user-visible labels and package-related resource values. -->
 <resources>
+    <!-- Application label used by Android launchers and system UI. -->
     <string name="app_name">Mosher Lawns Manager</string>
+    <!-- Label associated with the main launcher activity in the manifest. -->
     <string name="title_activity_main">Mosher Lawns Manager</string>
+    <!-- Application id mirrored as a resource for Capacitor-generated wiring. -->
     <string name="package_name">com.gickistudios.moshertime</string>
+    <!-- Custom URL scheme used when native code routes links back to the app. -->
     <string name="custom_url_scheme">com.gickistudios.moshertime</string>
 </resources>

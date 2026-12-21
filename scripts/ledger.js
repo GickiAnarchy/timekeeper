@@ -8,6 +8,7 @@ import { initializeTableSorting, sortTableRows } from './table-sort.mjs';
 import { calendarDateKey, setupCalendarDisplay } from './calendar-view.mjs';
 
 // This display rule has only one consumer, so keep it with the ledger renderer.
+// This display layer derives one concise item name from stored data; table, mobile, calendar, and export views reuse it.
 // LEDGER DISPLAY LABEL HELPER
 function ledgerItemLabel(entry, shifts = []) {
   const note = String(entry?.notes || '').trim();
@@ -39,12 +40,14 @@ const WINDOWS_1252_TO_BYTE = new Map([
   ['™', 0x99], ['š', 0x9A], ['›', 0x9B], ['œ', 0x9C], ['ž', 0x9E], ['Ÿ', 0x9F]
 ]);
 
+// Detect common mis-decoded UTF-8 signatures conservatively so genuine Unicode remains unchanged.
 function hasMojibakeMarker(text) {
   return /(?:[ÃÂÐÑ][\u0080-\u00BF]|â(?:[\u0080-\u00BF]|[€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ])|ï»¿|ð[\u0080-\u00BF])/.test(text);
 }
 
 const MOJIBAKE_SEQUENCE = /(?:[ÃÂÐÑ][\u0080-\u00BF]|â[\u0080-\u00BF€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]{1,2}|ï»¿|ð[\u0080-\u00BF])/g;
 
+// Repair recognizable byte-like runs before spreadsheet serialization; failed decoding leaves user text untouched.
 function repairMojibake(text) {
   if (!hasMojibakeMarker(text)) return text;
   // Decode matching byte-like runs separately so real Unicode elsewhere stays untouched.
@@ -66,6 +69,7 @@ function repairMojibake(text) {
   });
 }
 
+// Normalize one exported cell: repair encoding artifacts, remove unsafe invisible controls, preserve whitespace.
 function normalizeCsvText(value) {
   return repairMojibake(String(value ?? ''))
     // Remove stray embedded BOMs and invisible spacing/format controls from saved text.
@@ -75,6 +79,7 @@ function normalizeCsvText(value) {
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, '');
 }
 
+// Quote one CSV field and double embedded quotes; formula protection keeps text from executing in spreadsheet apps.
 function csvCell(value, protectFormula = false) {
   const text = normalizeCsvText(value);
   // Prevent spreadsheet apps from treating user-entered text as a formula.
@@ -83,6 +88,7 @@ function csvCell(value, protectFormula = false) {
 }
 
 // One rectangular, typed representation keeps CSV and XLSX exports in lockstep.
+// Build the shared rectangular row model consumed by CSV and OOXML so labels, amounts, totals, and order agree.
 function buildLedgerRows({ owner, entries, total, totalHours }) {
   const rows = [{ values: ['Employee', 'Date', 'Item', 'Type', 'Hours', 'Amount ($)', 'Notes'], types: ['text', 'text', 'text', 'text', 'text', 'text', 'text'] }];
   for (const entry of entries) {
@@ -104,6 +110,7 @@ function buildLedgerRows({ owner, entries, total, totalHours }) {
   return rows;
 }
 
+// Serialize shared rows as UTF-8 CSV with a BOM and CRLF endings for spreadsheet compatibility.
 function formatLedgerCsv(data) {
   const rows = buildLedgerRows(data);
   // Keep a single rectangular table so it opens cleanly in Sheets and Excel.
@@ -114,12 +121,14 @@ function formatLedgerCsv(data) {
   return `\uFEFF${csvRows.join('\r\n')}\r\n`;
 }
 
+// Turn formatted CSV into a browser-download Blob with explicit, testable UTF-8 bytes.
 function createLedgerCsvBlob(csv) {
   // Keep encoding at the byte boundary so the actual downloadable Blob is testable as UTF-8.
   const bytes = new TextEncoder().encode(csv);
   return new Blob([bytes], { type: 'text/csv;charset=utf-8' });
 }
 
+// Sanitize and escape text inserted into OOXML while retaining valid Unicode and spacing.
 function xmlText(value) {
   // XML 1.0 excludes only these C0 controls plus noncharacters FFFE/FFFF; retain C1, bidi, NBSP, ZWJ, and genuine Unicode.
   return String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '')
@@ -127,6 +136,7 @@ function xmlText(value) {
     .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 }
 
+// Compute the checksum required in both ZIP headers for stored workbook entries.
 function crc32(bytes) {
   let crc = 0xFFFFFFFF;
   for (const byte of bytes) {
@@ -136,6 +146,7 @@ function crc32(bytes) {
   return (crc ^ 0xFFFFFFFF) >>> 0;
 }
 
+// Assemble a minimal dependency-free ZIP from path/content pairs using deterministic timestamps and no compression.
 function zipStored(files) {
   const encoder = new TextEncoder();
   const chunks = [];
@@ -166,6 +177,7 @@ function zipStored(files) {
   return new Blob([...chunks, ...central, end], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 }
 
+// Build the minimal Excel-compatible OOXML package, then delegate ZIP framing; no persistence side effects.
 function createLedgerWorkbookBlob(data) {
   const rows = buildLedgerRows(data);
   const sheetRows = rows.map((row, rowIndex) => `<row r="${rowIndex + 1}">${row.values.map((value, colIndex) => {
@@ -189,18 +201,77 @@ function createLedgerWorkbookBlob(data) {
 
 // Keep PDF statements isolated from the app's navigation and format user data as text, not markup.
 // LEDGER PRINT STATEMENT HELPER
+// Escape values interpolated into the standalone print document because notes and names become generated HTML.
 function escapePrintHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, character => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[character]);
 }
 
+// Format a finite statement amount with a visible minus sign and exactly two decimal places.
 function formatPrintMoney(value) {
   const amount = Number(value || 0);
   if (!Number.isFinite(amount)) return '$0.00';
   return `${amount < 0 ? '−' : ''}$${Math.abs(amount).toFixed(2)}`;
 }
 
+// Called once per entry by sortLedgerEntriesForPrint. This turns a stored ledger
+// date into a sortable YYYY-MM-DD key. A date-only string is kept as written so
+// JavaScript's UTC parsing cannot shift it to the previous day; Date and
+// Firestore Timestamp values use their local calendar date. Missing or invalid
+// values return null so the caller can place those rows after dated entries.
+function ledgerPrintDateKey(entry) {
+  const rawValue = entry?.date;
+  if (rawValue === null || rawValue === undefined || rawValue === '') return null;
+  const value = typeof rawValue?.toDate === 'function' ? rawValue.toDate() : rawValue;
+  if (typeof value === 'string') {
+    const match = value.trim().match(/^(\d{4}-\d{2}-\d{2})/);
+    if (match) {
+      const parsedDate = new Date(`${match[1]}T00:00:00Z`);
+      if (!Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().slice(0, 10) === match[1]) return match[1];
+    }
+  }
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  const year = String(date.getFullYear()).padStart(4, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+// Called by createLedgerPrintDocument before it builds the statement table.
+// It sorts a copy, so the active ledger and the CSV/XLSX export order never
+// change. The result is chronological; same-day non-adjustments stay in their
+// incoming order, then same-day adjustments follow, also in incoming order.
+function sortLedgerEntriesForPrint(entries = []) {
+  return entries
+    .map((entry, index) => ({
+      entry,
+      index,
+      dateKey: ledgerPrintDateKey(entry),
+      isAdjustment: String(entry?.type || '').toLowerCase() === 'adjustment'
+    }))
+    .sort((left, right) => {
+      // Undated rows have no chronological position, so keep them at the end.
+      if (left.dateKey === null || right.dateKey === null) {
+        // If both rows are undated, preserve their original order.
+        if (left.dateKey === right.dateKey) return left.index - right.index;
+        return left.dateKey === null ? 1 : -1;
+      }
+      // Compare normalized date keys so the oldest date appears first.
+      if (left.dateKey !== right.dateKey) return left.dateKey < right.dateKey ? -1 : 1;
+      // Only after dates tie, move adjustments below every other entry type.
+      if (left.isAdjustment !== right.isAdjustment) return left.isAdjustment ? 1 : -1;
+      // Keep all remaining ties stable, including multiple adjustments.
+      return left.index - right.index;
+    })
+    .map(item => item.entry);
+}
+
+// Shared statement HTML builder: the browser path calls it through
+// openLedgerPrintWindow, and the AppMint Android path calls it through
+// saveLedgerPdfWithAppMint. It delegates only row ordering to
+// sortLedgerEntriesForPrint; balances and hours are passed in unchanged.
 function createLedgerPrintDocument({ owner, entries = [], total = 0, totalHours = 0, statementDate = new Date() }, { autoPrint = true } = {}) {
   const safeOwner = escapePrintHtml(owner || 'Employee ledger');
   const parsedDate = statementDate instanceof Date ? statementDate : new Date(statementDate);
@@ -210,7 +281,9 @@ function createLedgerPrintDocument({ owner, entries = [], total = 0, totalHours 
   const safeDate = escapePrintHtml(dateLabel);
   const safeTitle = escapePrintHtml(`Ledger Statement - ${owner || 'Employee'} - ${dateLabel}`);
   const safeHours = Number.isFinite(Number(totalHours)) ? Number(totalHours).toFixed(2) : '0.00';
-  const rowMarkup = entries.length ? entries.map(entry => {
+  // Build the PDF's rows from a sorted copy without changing the caller's data.
+  const orderedEntries = sortLedgerEntriesForPrint(entries);
+  const rowMarkup = orderedEntries.length ? orderedEntries.map(entry => {
     const type = String(entry.type || '').toLowerCase();
     const typeLabel = entry.sourceShiftId && type === 'normal'
       ? 'Shift pay' : type ? type.charAt(0).toUpperCase() + type.slice(1) : 'Unspecified';
@@ -273,7 +346,7 @@ tbody tr.is-adjustment { background: #fff8e9; }
 </style></head><body>
 <div class="screen-only"><p>Page numbers appear in supported browsers. Otherwise, enable “Headers and footers” in the print dialog.</p><div><button type="button" id="print-again">Print / Save PDF</button> <button class="secondary" type="button" id="close-preview">Close preview</button></div></div>
 <main><header class="statement-heading"><div><p class="eyebrow">Timekeeper · Employee Ledger</p><h1>Ledger Statement</h1><p class="employee-name">${safeOwner}</p></div><div class="statement-date"><span>Statement date</span><strong>${safeDate}</strong></div></header>
-<section class="summary" aria-label="Ledger summary"><div class="summary-card ${Number(total) < 0 ? 'balance-negative' : 'balance-positive'}"><span>Balance</span><strong>${formatPrintMoney(total)}</strong></div><div class="summary-card"><span>Total hours</span><strong>${safeHours}</strong></div><div class="summary-card"><span>Entries</span><strong>${entries.length}</strong></div></section>
+<section class="summary" aria-label="Ledger summary"><div class="summary-card ${Number(total) < 0 ? 'balance-negative' : 'balance-positive'}"><span>Balance</span><strong>${formatPrintMoney(total)}</strong></div><div class="summary-card"><span>Total hours</span><strong>${safeHours}</strong></div><div class="summary-card"><span>Entries</span><strong>${orderedEntries.length}</strong></div></section>
 <h2>Ledger entries</h2><div class="table-wrap"><table aria-label="Employee ledger entries"><colgroup><col class="date"><col class="item"><col class="type"><col class="hours"><col class="amount"><col class="notes"></colgroup><thead><tr><th>Date</th><th>Entry</th><th>Type</th><th class="numeric">Hours</th><th class="numeric">Amount</th><th>Notes</th></tr></thead><tbody>${rowMarkup}</tbody></table></div>
 <p class="statement-footer">Prepared from the selected employee ledger. Advances and adjustments are shown as deductions.</p></main>
 ${printScript}
@@ -299,6 +372,7 @@ function openLedgerPrintWindow(data) {
 }
 // END LEDGER PRINT STATEMENT HELPER
 
+// Produce a filesystem-safe, date-stamped name; the selected format determines the suffix.
 function ledgerDownloadFilename(owner, format = 'xlsx', date = new Date()) {
   const safeOwner = String(owner || 'ledger')
     .toLowerCase()
@@ -311,6 +385,7 @@ function ledgerDownloadFilename(owner, format = 'xlsx', date = new Date()) {
 
 
 
+// Use local calendar fields because date inputs and statements represent the user’s local working day.
 function localDateInputValue(date = new Date()) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -318,6 +393,7 @@ function localDateInputValue(date = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
+// Build cells through textContent so rendered values cannot inject HTML; makeElement follows the same pattern.
 function makeCell(text) {
   const cell = document.createElement('td');
   cell.textContent = text ?? '';
@@ -338,6 +414,7 @@ function makeAdminControlGroup(className, label) {
   return group;
 }
 
+// Page entry point: load store data, cache controls, wire events, then render; persistence stays in store methods.
 document.addEventListener('DOMContentLoaded', async () => {
   await store.loadPageData({
     employees: true,
@@ -416,6 +493,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   dateInput.value = localDateInputValue();
 
+  // Manual mode is mutually exclusive: hourly pay derives amount from wage, other types accept an amount.
   function updateTypeInputs() {
     const isHourlyPay = typeSelect.value === 'normal';
     hoursInput.disabled = !isHourlyPay;
@@ -429,6 +507,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     return ledgerFilter.value === 'unassigned' ? null : ledgerFilter.value;
   }
 
+  // Select the current employee bucket, then apply date or column sorting using display-aware values.
   function filteredEntries() {
     if (!ledgerFilter.value) return [];
     const employeeId = selectedEmployeeId();
@@ -459,6 +538,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     editAmount.disabled = isHourlyPay;
   }
 
+  // Recompute completed shifts not already linked by sourceShiftId; rendering and saves call this refresh.
   function renderShiftOptions(preserveStatus = false) {
     const employeeId = ledgerFilter.value;
     const employee = store.employees.get(employeeId);
@@ -583,6 +663,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderSelectedDay: renderLedgerCalendarDay
   });
 
+  // Rebuild desktop, mobile, summary, and calendar output from the store snapshot, avoiding stale dynamic rows.
   function renderLedger() {
     renderShiftOptions();
     tableBody.replaceChildren();
@@ -705,6 +786,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     calendarDisplay.refresh();
   }
 
+  // Keep export labels, tooltip, and accessible name synchronized with the selected format.
   function updateDownloadButton() {
     if (!downloadLedgerButton) return;
     const format = downloadFormat?.value || 'xlsx';
@@ -719,6 +801,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   downloadFormat?.addEventListener('change', updateDownloadButton);
   updateDownloadButton();
+  // Export the filtered snapshot: AppMint writes native PDFs, browsers print HTML, CSV/XLSX use object URLs.
   downloadLedgerButton?.addEventListener('click', async () => {
     if (!ledgerFilter.value) return;
     const entries = filteredEntries();
@@ -773,6 +856,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     ledgerEntryStatus.textContent = 'A zero-balance ledger was archived. View archived ledger history to review it.';
   }
 
+  // Persist a completed shift through store; the prompt edits it or allows zero-balance archival.
   shiftLedgerForm.addEventListener('submit', async event => {
     event.preventDefault();
     if (!shiftLedgerForm.reportValidity()) return;
@@ -822,6 +906,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   renderLedger();
   updateTypeInputs();
 
+  // Copy a stored entry into the modal and remember its trigger so focus can return after close.
   function openEditDialog(entry, trigger) {
     if (!editDialog || !editForm || !entry) return;
     editingEntryId = entry.id;
@@ -872,6 +957,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     (replacementTrigger || ledgerFilter).focus();
   });
 
+  // Validate modal values, recalculate normal-pay amounts from wage, and persist through the store.
   editForm.addEventListener('submit', async event => {
     event.preventDefault();
     editError.textContent = '';
@@ -934,6 +1020,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
+  // Validate and persist a manual entry; normal pay derives amount from hours and wage.
   form.addEventListener('submit', async event => {
     event.preventDefault();
     ledgerEntryStatus.textContent = '';
@@ -1003,6 +1090,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
+  // One delegated handler serves desktop, mobile, and calendar buttons rebuilt by renderLedger.
   async function handleLedgerAction(event) {
     const editButton = event.target.closest('.edit-ledger-btn[data-id]');
     if (editButton) {

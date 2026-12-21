@@ -1,4 +1,6 @@
-/* Shared optional calendar presentation for shifts, planned jobs, and ledger entries. */
+/* Shared optional calendar presentation for shifts, planned jobs, and ledger entries. JavaScript
+ * owns data/state; these rules lay out toggles, navigation, the seven-column grid, and details. */
+/* Keep the list/calendar switch compact while making its pressed state clear. */
 .view-switch {
   display: inline-flex;
   align-items: center;
@@ -25,9 +27,11 @@
   box-shadow: 0 1px 4px rgba(25, 54, 39, .1);
 }
 
+/* Native hidden panels must stay removed from layout even when other display rules apply. */
 .calendar-view[hidden],
 .list-view[hidden] { display: none !important; }
 
+/* Calendar card and its month-navigation region. */
 .calendar-view {
   width: min(100%, 1060px);
   margin: 12px auto 0;
@@ -38,6 +42,7 @@
   box-shadow: var(--shadow-soft);
 }
 
+/* Previous, flexible month label, next, and today controls occupy four columns. */
 .calendar-navigation {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -58,9 +63,11 @@
 
 .calendar-navigation button:hover { background: var(--surface-hover); }
 .calendar-month-label { margin: 0; text-align: center; font-size: clamp(14px, 2vw, 18px); }
+/* Seven equal tracks mirror the weekday order emitted by renderCalendarGrid. */
 .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .calendar-weekday { padding: 5px 2px; color: var(--muted); text-align: center; font-size: 10px; font-weight: 750; }
 
+/* Day buttons and empty placeholders share a box; empty cells are later made transparent. */
 .calendar-day {
   display: flex;
   min-width: 0;
@@ -76,6 +83,7 @@
   border-radius: 9px;
 }
 
+/* State modifiers communicate hover, records, selection, and today without changing layout. */
 .calendar-day:not(.calendar-day-empty):hover { background: var(--surface-hover); border-color: var(--green-line); }
 .calendar-day.has-records { background: var(--green-soft); border-color: var(--green-line); }
 .calendar-day.is-selected { outline: 2px solid var(--green); outline-offset: 1px; }
@@ -84,6 +92,7 @@
 .calendar-day-number { font-size: 12px; font-weight: 750; font-variant-numeric: tabular-nums; }
 .calendar-day-summary { display: -webkit-box; width: 100%; overflow: hidden; color: var(--ink-soft); font-size: 9px; line-height: 1.25; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 
+/* The owning page populates this detail panel for the selected date. */
 .calendar-selected-day { margin-top: 16px; padding-top: 13px; border-top: 1px solid var(--border-soft); }
 .calendar-selected-day > h3 { margin: 0 0 8px; font-size: 14px; }
 .calendar-selected-day > p { margin: 0; color: var(--muted); font-size: 11px; }
@@ -93,6 +102,7 @@
 .calendar-extra-records > h3 { margin: 0 0 8px; font-size: 13px; }
 .calendar-extra-records:empty { display: none; }
 
+/* Reduce density on phones while preserving the seven-column structure. */
 @media (max-width: 600px) {
   .view-switch button { min-height: 38px; padding-inline: 10px; }
   .calendar-view { margin-top: 9px; padding: 10px; border-radius: 13px; }
@@ -103,6 +113,7 @@
   .calendar-weekday { font-size: 9px; }
 }
 
+/* A second narrow breakpoint avoids overflow on very small screens. */
 @media (max-width: 390px) {
   .calendar-grid { gap: 2px; }
   .calendar-day { min-height: 50px; padding: 4px 3px; }

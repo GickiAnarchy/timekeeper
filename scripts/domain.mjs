@@ -1,3 +1,4 @@
+/** Convert Date-like or Firestore Timestamp-like input into a defensive Date; invalid or empty values become null for validators and calculations. */
 export function asValidDate(value) {
   if (value === null || value === undefined || value === '') return null;
   const source = typeof value?.toDate === 'function' ? value.toDate() : value;
@@ -7,6 +8,7 @@ export function asValidDate(value) {
 
 // A shared store can hold a Map created by the shell or a previous iframe.
 // Check for the Map interface instead of instanceof, which fails across realms.
+/** Resolve a customer across Map, array, and object collection shapes; this read-only adapter shares lookup behavior across import and UI callers. */
 export function getCustomerById(customers, customerId) {
   const id = String(customerId ?? '');
   if (!id) return null;
@@ -21,6 +23,7 @@ export function getCustomerById(customers, customerId) {
   return null;
 }
 
+/** Return a newest-first copy with date, index, and ID tie-breakers so rendering is deterministic without mutating stored order. */
 export function sortLedgerEntriesByDate(entries = []) {
   const dateValue = value => asValidDate(value)?.getTime() ?? Number.NEGATIVE_INFINITY;
   return [...entries].sort((a, b) => {
@@ -32,6 +35,7 @@ export function sortLedgerEntriesByDate(entries = []) {
   });
 }
 
+/** Sum valid non-advance ledger hours, ignoring malformed values because advances represent money movement rather than worked time. */
 export function sumLedgerHours(entries = []) {
   return (Array.isArray(entries) ? entries : []).reduce((sum, entry) => {
     if (String(entry?.type || '').toLowerCase() === 'advance') return sum;
@@ -41,6 +45,7 @@ export function sumLedgerHours(entries = []) {
 }
 
 // Ledger amounts are stored as positive magnitudes; deduction types supply their sign here.
+/** Translate stored positive money magnitudes into accounting signs; advances and adjustments reduce the balance. */
 export function signedLedgerAmount(entry = {}) {
   const amount = Number(entry?.amount || 0);
   if (!Number.isFinite(amount)) return 0;
@@ -48,12 +53,14 @@ export function signedLedgerAmount(entry = {}) {
   return type === 'advance' || type === 'adjustment' ? -Math.abs(amount) : amount;
 }
 
+/** Accumulate signed amounts as rounded integer cents to avoid floating-point currency drift. */
 export function ledgerBalanceCents(entries = []) {
   return (Array.isArray(entries) ? entries : []).reduce((balance, entry) => {
     return balance + Math.round(signedLedgerAmount(entry) * 100);
   }, 0);
 }
 
+/** Parse only the strict date-time shapes accepted by shift persistence, rejecting loose Date.parse input. */
 function validShiftDate(value) {
   const source = typeof value?.toDate === 'function' ? value.toDate() : value;
   if (source instanceof Date) return Number.isFinite(source.getTime()) ? new Date(source) : null;
@@ -74,12 +81,14 @@ function validShiftDate(value) {
   return Number.isFinite(date.getTime()) ? date : null;
 }
 
+/** Normalize a required shift-related identifier and reject empty or path-like values before persistence. */
 function shiftId(value, label) {
   const id = typeof value === 'string' ? value.trim() : '';
   if (!id || id.includes('/')) throw new TypeError(`A shift needs a valid ${label} reference.`);
   return id;
 }
 
+/** Parse and validate shift timestamps, returning Date objects or throwing; equal times are allowed for non-work records, not ordinary work. */
 export function validateShiftTimeRange(clockInTime, clockOutTime, isNotWork = false) {
   let start = validShiftDate(clockInTime);
   let end = validShiftDate(clockOutTime);
@@ -102,6 +111,7 @@ export function validateShiftTimeRange(clockInTime, clockOutTime, isNotWork = fa
   return { start, end };
 }
 
+/** Validate one external shift and return canonical persistence data, checking IDs, dates, flags, paid hours, and sorted non-overlapping breaks without mutating input. */
 export function normalizeShiftRecord(shift, { allowOpen = false } = {}) {
   if (!shift || typeof shift !== 'object' || Array.isArray(shift)) {
     throw new TypeError('A shift record is required.');
@@ -174,6 +184,7 @@ export function normalizeShiftRecord(shift, { allowOpen = false } = {}) {
   };
 }
 
+/** Normalize a batch and reject duplicate IDs or missing directory references before import code writes anything. */
 export function normalizeShiftRecords(records, { allowOpen = false, employeeIds, customerIds } = {}) {
   if (!Array.isArray(records)) throw new TypeError('Shift data must be a JSON list.');
   const seen = new Set();
@@ -191,6 +202,7 @@ export function normalizeShiftRecords(records, { allowOpen = false, employeeIds,
   });
 }
 
+/** Build a non-mutating deletion and renumbering plan for one employee ledger; null means the requested entry is absent. */
 export function planLedgerEntryDeletion(entries = [], entryId) {
   const source = Array.isArray(entries) ? entries : [];
   const entry = source.find(candidate => candidate.id === entryId);
@@ -202,6 +214,7 @@ export function planLedgerEntryDeletion(entries = [], entryId) {
   return { entry, employeeId, affectedEntries };
 }
 
+/** Sort a copied table-row array by text, number, or date, keeping blanks last and preserving stable ties. */
 export function sortTableRows(rows = [], { key, direction = 'ascending', type = 'text', getValue = row => row?.[key] } = {}) {
   const source = Array.isArray(rows) ? rows : [];
   if (!key || !['ascending', 'descending'].includes(direction)) return [...source];
@@ -231,6 +244,7 @@ export function sortTableRows(rows = [], { key, direction = 'ascending', type = 
     .map(item => item.row);
 }
 
+/** Validate a date and return a new Date rounded to the nearest quarter hour. */
 export function roundTo15Minutes(date = new Date()) {
   const source = asValidDate(date);
   if (!source) throw new TypeError('A valid date is required.');
@@ -238,6 +252,7 @@ export function roundTo15Minutes(date = new Date()) {
   return new Date(Math.round(source.getTime() / interval) * interval);
 }
 
+/** Validate a date and return a new Date rounded down to the preceding quarter hour. */
 export function roundDown15Minutes(date = new Date()) {
   const source = asValidDate(date);
   if (!source) throw new TypeError('A valid date is required.');
@@ -245,6 +260,7 @@ export function roundDown15Minutes(date = new Date()) {
   return new Date(Math.floor(source.getTime() / interval) * interval);
 }
 
+/** Validate a date and return a new Date rounded up to the next quarter hour. */
 export function roundUp15Minutes(date = new Date()) {
   const source = asValidDate(date);
   if (!source) throw new TypeError('A valid date is required.');
@@ -252,6 +268,7 @@ export function roundUp15Minutes(date = new Date()) {
   return new Date(Math.ceil(source.getTime() / interval) * interval);
 }
 
+/** Calculate break-adjusted hours; clip, sort, and merge breaks so overlap is subtracted once, with invalid inputs yielding zero. */
 export function actualShiftHours(clockInTime, clockOutTime, breaks = []) {
   const start = asValidDate(clockInTime);
   const end = asValidDate(clockOutTime);
@@ -282,6 +299,7 @@ export function actualShiftHours(clockInTime, clockOutTime, breaks = []) {
   return Number((Math.max(0, end.getTime() - start.getTime() - breakMs) / 3_600_000).toFixed(2));
 }
 
+/** Classify a planned-job date by calendar day relative to today, returning tbd, overdue, due-today, tomorrow, or upcoming. */
 export function plannedDateStatus(scheduledDate, today = new Date()) {
   const date = asValidDate(scheduledDate);
   if (!date) return 'tbd';
@@ -294,6 +312,7 @@ export function plannedDateStatus(scheduledDate, today = new Date()) {
   return 'upcoming';
 }
 
+/** Collect linked shift IDs from both invoice-level IDs and item-level links for compatibility with older invoices. */
 export function invoiceShiftIds(invoice) {
   const ids = new Set((Array.isArray(invoice?.shiftIds) ? invoice.shiftIds : []).filter(Boolean).map(String));
   (Array.isArray(invoice?.items) ? invoice.items : []).forEach(item => {
@@ -302,6 +321,7 @@ export function invoiceShiftIds(invoice) {
   return ids;
 }
 
+/** Check whether a shift is linked to an invoice other than the invoice currently being edited. */
 export function shiftIsAttachedElsewhere(invoices, shiftId, invoiceId) {
   const targetShiftId = String(shiftId);
   return (Array.isArray(invoices) ? invoices : []).some(invoice =>
@@ -309,6 +329,7 @@ export function shiftIsAttachedElsewhere(invoices, shiftId, invoiceId) {
   );
 }
 
+/** Capture billable identity, timestamps, breaks, and hours at invoice time so later edits can be audited. */
 export function shiftSnapshot(shift) {
   const asIso = value => asValidDate(value)?.toISOString() || null;
   const breaks = (Array.isArray(shift?.breaks) ? shift.breaks : [])
@@ -324,6 +345,7 @@ export function shiftSnapshot(shift) {
   };
 }
 
+/** Create a validated labor invoice line from a completed shift and rate, including saved hours and an audit snapshot. */
 export function makeShiftInvoiceLine(shift, billingRate) {
   const rate = Number(billingRate);
   if (!Number.isFinite(rate) || rate < 0) throw new TypeError('A valid non-negative customer billing rate is required.');
@@ -342,6 +364,7 @@ export function makeShiftInvoiceLine(shift, billingRate) {
   };
 }
 
+/** Project a completed shift into payroll-ledger data, preferring explicit paid hours and leaving the source shift unchanged. */
 export function makeShiftLedgerEntryData(shift) {
   const start = asValidDate(shift?.clockInTime);
   const end = asValidDate(shift?.clockOutTime);
@@ -385,6 +408,7 @@ export function makeShiftLedgerEntryData(shift) {
 
 // Keep paid-status persistence isolated from invoice item data; restore the
 // exact prior flag when the focused Firestore write fails so the UI can retry.
+/** Persist only an invoice paid flag and restore its exact previous value if the async write fails. */
 export async function persistInvoicePaidStatus(invoice, isPaid, persist) {
   if (!invoice || typeof invoice !== 'object') throw new TypeError('An invoice is required.');
   if (typeof persist !== 'function') throw new TypeError('A persistence function is required.');
@@ -404,6 +428,7 @@ export async function persistInvoicePaidStatus(invoice, isPaid, persist) {
   }
 }
 
+/** Compare a line snapshot with the current shift and distinguish missing, unverifiable, current, and changed links. */
 export function shiftInvoiceLineStatus(line, currentShift) {
   if (!currentShift) return 'missing';
   const recorded = line?.shiftSnapshot;
@@ -418,6 +443,7 @@ export function shiftInvoiceLineStatus(line, currentShift) {
   return same ? 'current' : 'changed';
 }
 
+/** Recalculate linked labor amounts at a new rate while preserving saved hours and manual items; legacy lines may use a source shift. */
 export function repriceInvoiceShiftItems(invoice, billingRate, shifts = []) {
   const rate = Number(billingRate);
   if (!Number.isFinite(rate) || rate < 0) throw new TypeError('A valid non-negative customer billing rate is required.');
@@ -459,6 +485,7 @@ export function repriceInvoiceShiftItems(invoice, billingRate, shifts = []) {
   });
 }
 
+/** Present linked labor grouped by employee while retaining original indexes; manual items remain in flat-list order for editing. */
 export function groupInvoiceItemsByEmployee(items = [], shifts = [], employees = new Map()) {
   const shiftById = new Map((Array.isArray(shifts) ? shifts : []).map(shift => [String(shift?.id), shift]));
   const employeeById = employees instanceof Map
@@ -515,11 +542,13 @@ const INVOICE_ITEM_TYPE_LABELS = {
   payment: 'Payments'
 };
 
+/** Canonicalize an invoice item type, defaulting unsupported or missing values to general. */
 export function normalizeInvoiceItemType(type) {
   const normalized = String(type || 'general').trim().toLowerCase();
   return INVOICE_ITEM_TYPES.includes(normalized) ? normalized : 'general';
 }
 
+/** Create a validated invoice item while supporting the legacy name-and-amount call signature. */
 export function createInvoiceItem(name, type = 'general', value = undefined) {
   const legacyAmount = typeof type === 'number' || (
     typeof type === 'string' && type.trim() !== '' &&
@@ -538,6 +567,7 @@ export function createInvoiceItem(name, type = 'general', value = undefined) {
   return { name: String(name ?? ''), type: normalizedType, value: amount };
 }
 
+/** Return an item contribution to the invoice total; payment items reduce the amount due. */
 export function invoiceItemSignedValue(item) {
   const amount = Number(item?.value ?? 0);
   if (!Number.isFinite(amount)) return 0;
@@ -545,12 +575,14 @@ export function invoiceItemSignedValue(item) {
   return type === 'payment' ? -amount : amount;
 }
 
+/** Sum signed invoice item values and round the result to cents. */
 export function invoiceTotal(items = []) {
   const total = (Array.isArray(items) ? items : [])
     .reduce((sum, item) => sum + invoiceItemSignedValue(item), 0);
   return Number(total.toFixed(2));
 }
 
+/** Group invoice display rows by canonical type while preserving each original item index. */
 export function groupInvoiceItemsByType(items = [], shifts = [], employees = new Map()) {
   const buckets = new Map();
   (Array.isArray(items) ? items : []).forEach((item, index) => {
@@ -582,6 +614,7 @@ export function groupInvoiceItemsByType(items = [], shifts = [], employees = new
   });
 }
 
+/** Find incomplete planned jobs for the same customer scheduled on or after a completed shift, then sort them for the post-save prompt. */
 export function plannedJobsForCompletedShift(shift, plannedJobs = []) {
   if (!shift?.isComplete || shift.plannedJobsPrompted || !shift?.customer?.id) return [];
   const shiftDate = asValidDate(shift.clockInTime);

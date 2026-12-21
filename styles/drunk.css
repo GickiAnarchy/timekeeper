@@ -1,7 +1,21 @@
+/*
+  Maintenance-page stylesheet. It is kept separate from the normal application
+  styles so the fallback page can load independently and present a recognizable
+  status screen while the main site is unavailable.
+*/
+/* Shared design tokens (including --green) come from the site's UI stylesheet. */
 @import url('./ui.css');
 
+/* Reserved hook for document-level rules; currently empty by design. */
 html {}
 
+/*
+  The body owns the maintenance artwork and its motion. The image is centered,
+  scaled proportionally, and fixed to the viewport; the animation then changes
+  position, scale, and filter over time to create the intentionally unsettled
+  presentation. The body height and zero margin establish the available canvas
+  without adding browser-default whitespace.
+*/
 body {
   background-color: #000000;
   background-image: url('../imgs/brb.png');
@@ -15,37 +29,48 @@ body {
   animation: drunkenBgPan 15s ease-in-out infinite alternate;
 }
 
-/* Freeze the background movement when hovering anywhere on the page */
+/* Optional interaction: uncommenting this rule would pause the animation on hover. */
 /*body:hover {
   animation-play-state: paused;
 }*/
 
+/*
+  Background animation timeline. The browser interpolates between these
+  checkpoints, so no script or event listener is needed: each cycle gradually
+  moves and resizes the artwork and applies temporary blur/sepia effects.
+*/
 @keyframes drunkenBgPan {
+  /* Start centered and sharp, holding briefly before the first drift. */
   0%, 12% {
     background-position: 50% 50%;
     background-size: 65% auto;
     filter: blur(0px);
   }
+  /* Move left and add a small blur as the first sway begins. */
   24% {
     background-position: 30% 48%;
     background-size: 71% auto;
     filter: blur(2px);
   }
+  /* Reverse direction and reduce the blur near the next turn. */
   37% {
     background-position: 60% 40%;
     background-size: 72% auto;
     filter: blur(1px);
   }
+  /* Pass through a lower, sharp intermediate position. */
   58% {
     background-position: 40% 35%;
     background-size: 68% auto;
     filter: blur(0px);
   }
+  /* Increase blur and introduce partial sepia for the strongest visual shift. */
   79% {
     background-position: 60% 27%;
     background-size: 74% auto;
     filter: blur(5px) sepia(0.5);
   }
+  /* End the cycle offset from the start; alternate causes the next cycle to return. */
   100% {
     background-position: 40% 55%;
     background-size: 70% auto;
@@ -53,12 +78,24 @@ body {
   }
 }
 
+/*
+  The HTML spacer is a structural block rather than content. Its full width and
+  95% height push the notice toward the lower portion of the viewport while the
+  animated body background remains visible behind it.
+*/
 .spacer-div {
   display: block;
   width: 100%;
   height: 95%;
 }
 
+/*
+  Maintenance notice presentation. The inherited --green token keeps the text
+  consistent with the shared UI theme; absolute positioning anchors it near the
+  viewport bottom, while flex display and centered text keep the short message
+  visually balanced. This rule only affects presentation—there is no validation,
+  persistence, or event wiring in the maintenance page.
+*/
 .small-print {
   color: var(--green);
   display: flex;
