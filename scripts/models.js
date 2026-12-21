@@ -353,7 +353,7 @@ export class WorkShift {
   }
 }
 
-export class Payment {
+/*export class Payment {
   constructor(employeeId, amount, date = null, note = '', id = null) {
     this.id = id || crypto.randomUUID();
     this.employeeId = employeeId;
@@ -361,7 +361,7 @@ export class Payment {
     this.date = date ? new Date(date) : new Date();
     this.note = note;
   }
-}
+}*/
 
 export class Ledger {
   constructor(initialEntries = []) {
@@ -427,7 +427,7 @@ export class Ledger {
       const amt = Number(amount) || 0;
       
       if (entryType === 'normal' || entryType === 'general') return total + amt;
-      if (entryType === 'advance') return total - amt;
+      if (entryType === 'advance' || entryType == 'adjustment') return total - amt;
       return total;
     }, 0);
   }
@@ -438,7 +438,6 @@ export class Ledger {
       return total + hrs;
     }, 0).toFixed(2));
   }
-
   
   toJSON() {
     return this.entries;

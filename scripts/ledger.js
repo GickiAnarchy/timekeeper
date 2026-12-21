@@ -26,6 +26,7 @@ function ledgerItemLabel(entry, shifts = []) {
     case 'normal': return 'Hourly pay';
     case 'advance': return 'Cash advance';
     case 'general': return 'Other credit';
+    case 'adjustment': return 'Ledger adjustment';
     default: return 'Ledger adjustment';
   }
 }
