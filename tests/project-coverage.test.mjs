@@ -118,6 +118,15 @@ test('employee ledger offers a printable PDF statement and preserves adjustment 
   assert.match(domain, /type === 'advance' \|\| type === 'adjustment'/);
 });
 
+test('employee ledger saves AppMint PDFs directly to Downloads without opening a print popup', () => {
+  const script = readProjectFile('scripts', 'ledger.js');
+  assert.match(script, /window\.AppMint\?\.pdf\?\.fromHtml/);
+  assert.match(script, /saveLedgerPdfWithAppMint\(exportData, fileName, window\.AppMint\)/);
+  assert.match(script, /\{ fileName, pageSize: 'Letter', save: 'downloads' \}/);
+  assert.match(script, /ledgerDownloadFilename\(owner, 'pdf'\)/);
+  assert.match(script, /PDF save failed:/);
+});
+
 test('shift edits allow equal times only for non-work records and retain strict work validation', () => {
   const model = readProjectFile('scripts', 'models.js');
   const domain = readProjectFile('scripts', 'domain.mjs');

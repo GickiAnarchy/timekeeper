@@ -12,7 +12,7 @@ assert.ok(csvSection, 'CSV export helper should stay in ledger.js');
 const { formatLedgerCsv, createLedgerCsvBlob, createLedgerWorkbookBlob } = new Function('signedLedgerAmount', `${csvSection[1]}\nreturn { formatLedgerCsv, createLedgerCsvBlob, createLedgerWorkbookBlob };`)(signedLedgerAmount);
 const printSection = ledgerSource.match(/\/\/ LEDGER PRINT STATEMENT HELPER\n([\s\S]*?)\n\/\/ END LEDGER PRINT STATEMENT HELPER/);
 assert.ok(printSection, 'print statement helper should stay in ledger.js');
-const { createLedgerPrintDocument } = new Function('signedLedgerAmount', `${printSection[1]}\nreturn { createLedgerPrintDocument };`)(signedLedgerAmount);
+const { createLedgerPrintDocument, saveLedgerPdfWithAppMint } = new Function('signedLedgerAmount', `${printSection[1]}\nreturn { createLedgerPrintDocument, saveLedgerPdfWithAppMint };`)(signedLedgerAmount);
 
 
 function crc32ForTest(bytes) {
@@ -128,6 +128,7 @@ test('PDF statement is polished, repeats headers, numbers pages where supported,
     statementDate: new Date('2026-12-20T12:00:00Z'),
     entries: [{ itemLabel: 'Ledger adjustment', date: '2026-11-05', type: 'adjustment', hours: 0, amount: 12.5, notes: '<script>alert(1)</script>' }]
   });
+  const appMintHtml = createLedgerPrintDocument({ owner: 'Alex Example' }, { autoPrint: false });
   assert.match(html, /Ledger Statement/);
   assert.match(html, /Alex &lt;Example&gt;/);
   assert.match(html, /Balance[\s\S]*?−\$12\.50/);
@@ -140,6 +141,24 @@ test('PDF statement is polished, repeats headers, numbers pages where supported,
   assert.match(html, /counter\(page\)[\s\S]*counter\(pages\)/);
   assert.doesNotMatch(html, /<script>alert\(1\)<\/script>/);
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.match(html, /window\.print\(\)/, 'browser preview should still auto-open the print dialog');
+  assert.doesNotMatch(appMintHtml, /window\.print\(\)/, 'AppMint PDF rendering must not trigger a second print dialog');
+});
+
+test('AppMint PDF helper saves a print-safe statement to Downloads with the supplied filename', async () => {
+  let request;
+  const appMint = { pdf: { fromHtml: async (html, options) => {
+    request = { html, options };
+    return { ok: true, fileName: `${options.fileName}.pdf` };
+  } } };
+  const result = await saveLedgerPdfWithAppMint({ owner: 'Alex Example', entries: [] }, 'ledger-alex-example', appMint);
+
+  assert.equal(result.ok, true);
+  assert.equal(request.options.fileName, 'ledger-alex-example');
+  assert.equal(request.options.pageSize, 'Letter');
+  assert.equal(request.options.save, 'downloads');
+  assert.match(request.html, /Ledger Statement/);
+  assert.doesNotMatch(request.html, /window\.print\(\)/);
 });
 
 test('ledger CSV includes a zeroed summary when there are no unassigned legacy entries', () => {

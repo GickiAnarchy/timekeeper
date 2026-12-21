@@ -201,7 +201,7 @@ function formatPrintMoney(value) {
   return `${amount < 0 ? '−' : ''}$${Math.abs(amount).toFixed(2)}`;
 }
 
-function createLedgerPrintDocument({ owner, entries = [], total = 0, totalHours = 0, statementDate = new Date() }) {
+function createLedgerPrintDocument({ owner, entries = [], total = 0, totalHours = 0, statementDate = new Date() }, { autoPrint = true } = {}) {
   const safeOwner = escapePrintHtml(owner || 'Employee ledger');
   const parsedDate = statementDate instanceof Date ? statementDate : new Date(statementDate);
   const dateLabel = Number.isNaN(parsedDate.getTime())
@@ -221,6 +221,10 @@ function createLedgerPrintDocument({ owner, entries = [], total = 0, totalHours 
     const hours = Number(entry.hours || 0);
     return `<tr class="${rowClass}"><td>${escapePrintHtml(entry.date || 'Undated')}</td><td>${escapePrintHtml(entry.itemLabel || 'Ledger item')}</td><td><span class="type-pill ${typeClass}">${escapePrintHtml(typeLabel)}</span></td><td class="numeric">${Number.isFinite(hours) ? hours.toFixed(2) : '0.00'}</td><td class="numeric ${amountClass}">${formatPrintMoney(signedAmount)}</td><td class="notes">${escapePrintHtml(String(entry.notes || '').trim()) || '—'}</td></tr>`;
   }).join('') : '<tr><td class="empty-row" colspan="6">No ledger entries for this employee yet.</td></tr>';
+  // AppMint renders this document offscreen; avoid triggering a second print dialog there.
+  const printScript = autoPrint
+    ? '<script>document.getElementById("print-again").addEventListener("click", () => window.print()); document.getElementById("close-preview").addEventListener("click", () => window.close()); window.addEventListener("load", () => window.setTimeout(() => { window.focus(); window.print(); }, 150));</script>'
+    : '';
 
   return `<!doctype html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${safeTitle}</title>
@@ -272,8 +276,16 @@ tbody tr.is-adjustment { background: #fff8e9; }
 <section class="summary" aria-label="Ledger summary"><div class="summary-card ${Number(total) < 0 ? 'balance-negative' : 'balance-positive'}"><span>Balance</span><strong>${formatPrintMoney(total)}</strong></div><div class="summary-card"><span>Total hours</span><strong>${safeHours}</strong></div><div class="summary-card"><span>Entries</span><strong>${entries.length}</strong></div></section>
 <h2>Ledger entries</h2><div class="table-wrap"><table aria-label="Employee ledger entries"><colgroup><col class="date"><col class="item"><col class="type"><col class="hours"><col class="amount"><col class="notes"></colgroup><thead><tr><th>Date</th><th>Entry</th><th>Type</th><th class="numeric">Hours</th><th class="numeric">Amount</th><th>Notes</th></tr></thead><tbody>${rowMarkup}</tbody></table></div>
 <p class="statement-footer">Prepared from the selected employee ledger. Advances and adjustments are shown as deductions.</p></main>
-<script>document.getElementById('print-again').addEventListener('click', () => window.print()); document.getElementById('close-preview').addEventListener('click', () => window.close()); window.addEventListener('load', () => window.setTimeout(() => { window.focus(); window.print(); }, 150));</script>
+${printScript}
 </body></html>`;
+}
+
+async function saveLedgerPdfWithAppMint(data, fileName, appMint) {
+  if (typeof appMint?.pdf?.fromHtml !== 'function') return null;
+  return appMint.pdf.fromHtml(
+    createLedgerPrintDocument(data, { autoPrint: false }),
+    { fileName, pageSize: 'Letter', save: 'downloads' }
+  );
 }
 
 function openLedgerPrintWindow(data) {
@@ -293,7 +305,7 @@ function ledgerDownloadFilename(owner, format = 'xlsx', date = new Date()) {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 48) || 'ledger';
-  const suffix = format === 'csv' ? '-utf8.csv' : '.xlsx';
+  const suffix = format === 'csv' ? '-utf8.csv' : format === 'pdf' ? '.pdf' : '.xlsx';
   return `ledger-${safeOwner}-${localDateInputValue(date)}${suffix}`;
 }
 
@@ -707,7 +719,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   downloadFormat?.addEventListener('change', updateDownloadButton);
   updateDownloadButton();
-  downloadLedgerButton?.addEventListener('click', () => {
+  downloadLedgerButton?.addEventListener('click', async () => {
     if (!ledgerFilter.value) return;
     const entries = filteredEntries();
     const total = ledgerBalanceCents(entries) / 100;
@@ -722,6 +734,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
     const format = ['csv', 'pdf'].includes(downloadFormat?.value) ? downloadFormat.value : 'xlsx';
     if (format === 'pdf') {
+      // AppMint's native bridge writes a real PDF directly to Downloads without a print popup.
+      if (typeof window.AppMint?.pdf?.fromHtml === 'function') {
+        const fileName = ledgerDownloadFilename(owner, 'pdf').replace(/\.pdf$/i, '');
+        ledgerEntryStatus.textContent = 'Preparing PDF statement…';
+        try {
+          const result = await saveLedgerPdfWithAppMint(exportData, fileName, window.AppMint);
+          ledgerEntryStatus.textContent = result?.ok
+            ? `Saved ${result.fileName || `${fileName}.pdf`} to Downloads.`
+            : `PDF save failed: ${result?.message || 'Please try again.'}`;
+        } catch (error) {
+          ledgerEntryStatus.textContent = `PDF save failed: ${error?.message || 'Please try again.'}`;
+        }
+        return;
+      }
       if (!openLedgerPrintWindow(exportData)) {
         ledgerEntryStatus.textContent = 'Allow pop-ups to open the print-ready ledger statement.';
       }
