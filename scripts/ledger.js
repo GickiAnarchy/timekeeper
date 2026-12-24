@@ -486,12 +486,8 @@ async function saveLedgerPdfWithAppMint(data, fileName, appMint) {
   const options = { fileName, pageSize: 'Letter', save: 'downloads' };
   if (data.archiveHistory) options.landscape = true;
   return appMint.pdf.fromHtml(
-<<<<<<< HEAD
-    createLedgerPrintDocument(data, { autoPrint: false }), { fileName, pageSize: 'Letter', save: 'downloads' }
-=======
     createLedgerPrintDocument(data, { autoPrint: false }),
     options
->>>>>>> 3f1767377fc55f53221f73567b99470244bc157c
   );
 }
 
@@ -1270,9 +1266,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   tableBody.addEventListener('click', handleLedgerAction);
   mobileList.addEventListener('click', handleLedgerAction);
   document.getElementById('ledger-calendar-view').addEventListener('click', handleLedgerAction);
-<<<<<<< HEAD
-});
-=======
 });
 
 // Let the archive page reuse the existing tested formats without copying the export implementations.
@@ -1286,4 +1279,3 @@ export {
   openLedgerPrintWindow,
   ledgerDownloadFilename
 };
->>>>>>> 3f1767377fc55f53221f73567b99470244bc157c
