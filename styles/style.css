@@ -423,7 +423,7 @@ body.app-body.keyboard-open {
 /* Three footer columns keep the Android download centered on wide screens. */
 .site-footer {
   display: grid;
-  border-top: 1px solid var(--ink-soft);
+  border-top: 1px solid var(--focus-ring);
   border-radius: 5px;
   box-shadow: 0 -2px 2px var(--amber);
   /*grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);*/

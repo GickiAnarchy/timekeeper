@@ -54,7 +54,7 @@
 
 :root[data-theme="harvest"] {
   --brand-ful: #1A7D4B;
-
+  
   --ink: #30271f;
   --ink-soft: #58483a;
   --muted: #887866;
@@ -80,7 +80,7 @@
 /* Dark palettes also change color-scheme so native controls match the workspace. */
 :root[data-theme="midnight"] {
   color-scheme: dark;
-  --brand-ful:#004B96;
+  --brand-ful: #004B96;
   --ink: #e7efed;
   --ink-soft: #c4d2ce;
   --muted: #9aaca8;
@@ -104,7 +104,7 @@
 }
 
 :root[data-theme="lavender"] {
-  --brand-ful:#D7CBFF;
+  --brand-ful: #D7CBFF;
   --ink: #29243a;
   --ink-soft: #4b4560;
   --muted: #79738d;
@@ -128,7 +128,7 @@
 }
 
 :root[data-theme="rose"] {
-  --brand-ful:#F5A9FFF5;
+  --brand-ful: #F5A9FFF5;
   --ink: #38252b;
   --ink-soft: #5e4149;
   --muted: #8a7078;
@@ -153,7 +153,7 @@
 
 :root[data-theme="slate"] {
   color-scheme: dark;
-  --brand-ful:#FFEE4A;
+  --brand-ful: #FFEE4A;
   --ink: #e5edf2;
   --ink-soft: #c5d2dc;
   --muted: #94a5b1;
@@ -178,7 +178,7 @@
 
 :root[data-theme="admin"] {
   color-scheme: dark;
-  --brand-ful:#B6F971;
+  --brand-ful: #B6F971;
   --ink: #e5edf2;
   --ink-soft: #c5d2dc;
   --muted: #94a5b1;
@@ -211,9 +211,14 @@
 }
 
 /* Consistent sizing makes the many compact controls predictable across pages. */
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
-html { min-width: 320px; background: var(--canvas); }
+html {
+  min-width: 320px;
+  background: var(--canvas);
+}
 
 body {
   margin: 0;
@@ -227,28 +232,67 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-button, input, select, textarea { font: inherit; }
-button { color: inherit; }
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  color: inherit;
+}
+
 /* One shared focus treatment keeps keyboard navigation visible in shell and dialogs. */
-button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible, summary:focus-visible {
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+a:focus-visible,
+summary:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
-input, select, textarea {
+input,
+select,
+textarea {
   color: var(--ink);
   background: var(--control-surface);
   border: 1px solid var(--border);
   border-radius: 10px;
 }
 
-:where(input, select, textarea) { scroll-margin-block: 16px; }
-dialog[open] { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }
+:where(input, select, textarea) {
+  scroll-margin-block: 16px;
+}
 
-input::placeholder, textarea::placeholder { color: var(--muted); opacity: .78; }
-input:disabled, select:disabled, textarea:disabled { color: var(--muted); background: var(--surface-muted); cursor: not-allowed; }
+dialog[open] {
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 
-label { color: var(--ink-soft); font-size: 12px; font-weight: 650; }
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: .78;
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+  color: var(--muted);
+  background: var(--surface-muted);
+  cursor: not-allowed;
+}
+
+label {
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 650;
+}
 
 button {
   border: 0;
@@ -257,14 +301,40 @@ button {
   transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
 }
 
-button:disabled { opacity: 0.58; cursor: not-allowed; transform: none; }
+button:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+  transform: none;
+}
 
-h1, h2, h3, p { margin-top: 0; }
-h1, h2, h3 { color: var(--ink); letter-spacing: -0.035em; }
-.muted-copy { color: var(--muted); }
+h1,
+h2,
+h3,
+p {
+  margin-top: 0;
+}
+
+h1,
+h2,
+h3 {
+  color: var(--ink);
+  letter-spacing: -0.035em;
+}
+
+.muted-copy {
+  color: var(--muted);
+}
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* Table headers use shared controls; table-sort.mjs updates their ARIA and arrow state. */
@@ -283,8 +353,19 @@ h1, h2, h3 { color: var(--ink); letter-spacing: -0.035em; }
   text-transform: inherit;
   white-space: nowrap;
 }
-.table-sort-button:hover { color: var(--green-deep); background: var(--surface-hover); }
-.table-sort-indicator { min-width: 1em; color: var(--green-deep); font-size: 1.15em; line-height: 1; text-align: center; }
+
+.table-sort-button:hover {
+  color: var(--green-deep);
+  background: var(--surface-hover);
+}
+
+.table-sort-indicator {
+  min-width: 1em;
+  color: var(--green-deep);
+  font-size: 1.15em;
+  line-height: 1;
+  text-align: center;
+}
 
 /* confirmDialog() creates this native dialog at runtime; these rules style its modal surface and actions. */
 .confirm-dialog {
