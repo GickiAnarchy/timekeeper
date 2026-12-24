@@ -13,7 +13,7 @@ import { calendarDateKey, setupCalendarDisplay } from './calendar-view.mjs';
 function ledgerItemLabel(entry, shifts = []) {
   const note = String(entry?.notes || '').trim();
   const sourceShiftId = String(entry?.sourceShiftId || '');
-
+  
   if (sourceShiftId) {
     const shift = shifts.find(candidate => String(candidate.id) === sourceShiftId);
     const customer = String(shift?.customer?.name || shift?.customerName || '').trim();
@@ -22,22 +22,50 @@ function ledgerItemLabel(entry, shifts = []) {
     if (savedCustomer) return `Shift · ${savedCustomer}`;
     return 'Completed shift';
   }
-
+  
   switch (String(entry?.type || '').toLowerCase()) {
-    case 'normal': return 'Hourly pay';
-    case 'advance': return 'Cash advance';
-    case 'general': return 'Other credit';
-    case 'adjustment': return 'Ledger adjustment';
-    default: return 'Ledger adjustment';
+    case 'normal':
+      return 'Hourly pay';
+    case 'advance':
+      return 'Cash advance';
+    case 'general':
+      return 'Other credit';
+    case 'adjustment':
+      return 'Ledger adjustment';
+    default:
+      return 'Ledger adjustment';
   }
 }
 // END LEDGER DISPLAY LABEL HELPER
 // LEDGER CSV EXPORT HELPER
 const WINDOWS_1252_TO_BYTE = new Map([
-  ['€', 0x80], ['‚', 0x82], ['ƒ', 0x83], ['„', 0x84], ['…', 0x85], ['†', 0x86], ['‡', 0x87],
-  ['ˆ', 0x88], ['‰', 0x89], ['Š', 0x8A], ['‹', 0x8B], ['Œ', 0x8C], ['Ž', 0x8E], ['‘', 0x91],
-  ['’', 0x92], ['“', 0x93], ['”', 0x94], ['•', 0x95], ['–', 0x96], ['—', 0x97], ['˜', 0x98],
-  ['™', 0x99], ['š', 0x9A], ['›', 0x9B], ['œ', 0x9C], ['ž', 0x9E], ['Ÿ', 0x9F]
+  ['€', 0x80],
+  ['‚', 0x82],
+  ['ƒ', 0x83],
+  ['„', 0x84],
+  ['…', 0x85],
+  ['†', 0x86],
+  ['‡', 0x87],
+  ['ˆ', 0x88],
+  ['‰', 0x89],
+  ['Š', 0x8A],
+  ['‹', 0x8B],
+  ['Œ', 0x8C],
+  ['Ž', 0x8E],
+  ['‘', 0x91],
+  ['’', 0x92],
+  ['“', 0x93],
+  ['”', 0x94],
+  ['•', 0x95],
+  ['–', 0x96],
+  ['—', 0x97],
+  ['˜', 0x98],
+  ['™', 0x99],
+  ['š', 0x9A],
+  ['›', 0x9B],
+  ['œ', 0x9C],
+  ['ž', 0x9E],
+  ['Ÿ', 0x9F]
 ]);
 
 // Detect common mis-decoded UTF-8 signatures conservatively so genuine Unicode remains unchanged.
@@ -159,21 +187,44 @@ function zipStored(files) {
     const local = new Uint8Array(30 + nameBytes.length);
     const view = new DataView(local.buffer);
     // Store entries without compression so the browser and spreadsheet apps can consume this dependency-free OOXML ZIP.
-    view.setUint32(0, 0x04034B50, true); view.setUint16(4, 20, true); view.setUint16(6, 0x0800, true);
+    view.setUint32(0, 0x04034B50, true);
+    view.setUint16(4, 20, true);
+    view.setUint16(6, 0x0800, true);
     // Use a deterministic DOS timestamp (1980-01-01) and the full 32-bit CRC in both ZIP headers.
-    view.setUint16(10, 0x21, true); view.setUint16(12, 0x21, true); view.setUint32(14, crc, true); view.setUint32(18, data.length, true); view.setUint32(22, data.length, true);
-    view.setUint16(26, nameBytes.length, true); local.set(nameBytes, 30);
+    view.setUint16(10, 0x21, true);
+    view.setUint16(12, 0x21, true);
+    view.setUint32(14, crc, true);
+    view.setUint32(18, data.length, true);
+    view.setUint32(22, data.length, true);
+    view.setUint16(26, nameBytes.length, true);
+    local.set(nameBytes, 30);
     chunks.push(local, data);
-    const entry = new Uint8Array(46 + nameBytes.length); const entryView = new DataView(entry.buffer);
-    entryView.setUint32(0, 0x02014B50, true); entryView.setUint16(4, 20, true); entryView.setUint16(6, 20, true); entryView.setUint16(8, 0x0800, true);
-    entryView.setUint16(10, 0, true); entryView.setUint16(12, 0x21, true); entryView.setUint16(14, 0x21, true); entryView.setUint32(16, crc, true); entryView.setUint32(20, data.length, true); entryView.setUint32(24, data.length, true);
-    entryView.setUint16(28, nameBytes.length, true); entryView.setUint32(42, offset, true); entry.set(nameBytes, 46); central.push(entry);
+    const entry = new Uint8Array(46 + nameBytes.length);
+    const entryView = new DataView(entry.buffer);
+    entryView.setUint32(0, 0x02014B50, true);
+    entryView.setUint16(4, 20, true);
+    entryView.setUint16(6, 20, true);
+    entryView.setUint16(8, 0x0800, true);
+    entryView.setUint16(10, 0, true);
+    entryView.setUint16(12, 0x21, true);
+    entryView.setUint16(14, 0x21, true);
+    entryView.setUint32(16, crc, true);
+    entryView.setUint32(20, data.length, true);
+    entryView.setUint32(24, data.length, true);
+    entryView.setUint16(28, nameBytes.length, true);
+    entryView.setUint32(42, offset, true);
+    entry.set(nameBytes, 46);
+    central.push(entry);
     offset += local.length + data.length;
   }
   const centralSize = central.reduce((sum, chunk) => sum + chunk.length, 0);
-  const end = new Uint8Array(22); const endView = new DataView(end.buffer);
-  endView.setUint32(0, 0x06054B50, true); endView.setUint16(8, files.length, true); endView.setUint16(10, files.length, true);
-  endView.setUint32(12, centralSize, true); endView.setUint32(16, offset, true);
+  const end = new Uint8Array(22);
+  const endView = new DataView(end.buffer);
+  endView.setUint32(0, 0x06054B50, true);
+  endView.setUint16(8, files.length, true);
+  endView.setUint16(10, files.length, true);
+  endView.setUint32(12, centralSize, true);
+  endView.setUint32(16, offset, true);
   return new Blob([...chunks, ...central, end], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 }
 
@@ -204,7 +255,11 @@ function createLedgerWorkbookBlob(data) {
 // Escape values interpolated into the standalone print document because notes and names become generated HTML.
 function escapePrintHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, character => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
   })[character]);
 }
 
@@ -275,9 +330,9 @@ function sortLedgerEntriesForPrint(entries = []) {
 function createLedgerPrintDocument({ owner, entries = [], total = 0, totalHours = 0, statementDate = new Date() }, { autoPrint = true } = {}) {
   const safeOwner = escapePrintHtml(owner || 'Employee ledger');
   const parsedDate = statementDate instanceof Date ? statementDate : new Date(statementDate);
-  const dateLabel = Number.isNaN(parsedDate.getTime())
-    ? 'Unknown date'
-    : parsedDate.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+  const dateLabel = Number.isNaN(parsedDate.getTime()) ?
+    'Unknown date' :
+    parsedDate.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
   const safeDate = escapePrintHtml(dateLabel);
   const safeTitle = escapePrintHtml(`Ledger Statement - ${owner || 'Employee'} - ${dateLabel}`);
   const safeHours = Number.isFinite(Number(totalHours)) ? Number(totalHours).toFixed(2) : '0.00';
@@ -285,8 +340,8 @@ function createLedgerPrintDocument({ owner, entries = [], total = 0, totalHours 
   const orderedEntries = sortLedgerEntriesForPrint(entries);
   const rowMarkup = orderedEntries.length ? orderedEntries.map(entry => {
     const type = String(entry.type || '').toLowerCase();
-    const typeLabel = entry.sourceShiftId && type === 'normal'
-      ? 'Shift pay' : type ? type.charAt(0).toUpperCase() + type.slice(1) : 'Unspecified';
+    const typeLabel = entry.sourceShiftId && type === 'normal' ?
+      'Shift pay' : type ? type.charAt(0).toUpperCase() + type.slice(1) : 'Unspecified';
     const typeClass = type === 'adjustment' ? 'type-adjustment' : type === 'advance' ? 'type-advance' : 'type-standard';
     const rowClass = type === 'adjustment' ? 'is-adjustment' : type === 'advance' ? 'is-advance' : '';
     const signedAmount = signedLedgerAmount(entry);
@@ -295,10 +350,10 @@ function createLedgerPrintDocument({ owner, entries = [], total = 0, totalHours 
     return `<tr class="${rowClass}"><td>${escapePrintHtml(entry.date || 'Undated')}</td><td>${escapePrintHtml(entry.itemLabel || 'Ledger item')}</td><td><span class="type-pill ${typeClass}">${escapePrintHtml(typeLabel)}</span></td><td class="numeric">${Number.isFinite(hours) ? hours.toFixed(2) : '0.00'}</td><td class="numeric ${amountClass}">${formatPrintMoney(signedAmount)}</td><td class="notes">${escapePrintHtml(String(entry.notes || '').trim()) || '—'}</td></tr>`;
   }).join('') : '<tr><td class="empty-row" colspan="6">No ledger entries for this employee yet.</td></tr>';
   // AppMint renders this document offscreen; avoid triggering a second print dialog there.
-  const printScript = autoPrint
-    ? '<script>document.getElementById("print-again").addEventListener("click", () => window.print()); document.getElementById("close-preview").addEventListener("click", () => window.close()); window.addEventListener("load", () => window.setTimeout(() => { window.focus(); window.print(); }, 150));</script>'
-    : '';
-
+  const printScript = autoPrint ?
+    '<script>document.getElementById("print-again").addEventListener("click", () => window.print()); document.getElementById("close-preview").addEventListener("click", () => window.close()); window.addEventListener("load", () => window.setTimeout(() => { window.focus(); window.print(); }, 150));</script>' :
+    '';
+  
   return `<!doctype html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${safeTitle}</title>
 <style>
@@ -356,8 +411,7 @@ ${printScript}
 async function saveLedgerPdfWithAppMint(data, fileName, appMint) {
   if (typeof appMint?.pdf?.fromHtml !== 'function') return null;
   return appMint.pdf.fromHtml(
-    createLedgerPrintDocument(data, { autoPrint: false }),
-    { fileName, pageSize: 'Letter', save: 'downloads' }
+    createLedgerPrintDocument(data, { autoPrint: false }), { fileName, pageSize: 'Letter', save: 'downloads' }
   );
 }
 
@@ -423,7 +477,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     ledger: true,
     settleLedgerArchives: true
   });
-
+  
   const form = document.getElementById('ledger-form');
   const dateInput = document.getElementById('date');
   const typeSelect = document.getElementById('type');
@@ -469,7 +523,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   let editTrigger = null;
   let ledgerSort = { key: 'date', direction: 'descending', type: 'date' };
   let calendarDisplay;
-
+  
   initializeTableSorting(ledgerTable, {
     initialSort: ledgerSort,
     onSort: sort => {
@@ -477,7 +531,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       renderLedger();
     }
   });
-
+  
   populateEmployeeDropdowns(employeeSelect);
   ledgerFilter.replaceChildren(new Option('Choose an employee', ''));
   for (const employee of [...store.employees.values()].sort(compareByFirstName)) {
@@ -490,9 +544,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     ledgerFilter.value = requestedEmployeeId;
     if (store.employees.has(requestedEmployeeId)) employeeSelect.value = requestedEmployeeId;
   }
-
+  
   dateInput.value = localDateInputValue();
-
+  
   // Manual mode is mutually exclusive: hourly pay derives amount from wage, other types accept an amount.
   function updateTypeInputs() {
     const isHourlyPay = typeSelect.value === 'normal';
@@ -502,11 +556,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     else hoursInput.value = '0';
   }
   typeSelect.addEventListener('change', updateTypeInputs);
-
+  
   function selectedEmployeeId() {
     return ledgerFilter.value === 'unassigned' ? null : ledgerFilter.value;
   }
-
+  
   // Select the current employee bucket, then apply date or column sorting using display-aware values.
   function filteredEntries() {
     if (!ledgerFilter.value) return [];
@@ -520,24 +574,31 @@ document.addEventListener('DOMContentLoaded', async () => {
       ...ledgerSort,
       getValue: (entry, key) => {
         switch (key) {
-          case 'item': return ledgerItemLabel(entry, store.shifts);
-          case 'date': return entry.date;
-          case 'type': return entry.type;
-          case 'hours': return entry.hours;
-          case 'amount': return signedLedgerAmount(entry);
-          case 'notes': return entry.notes;
-          default: return '';
+          case 'item':
+            return ledgerItemLabel(entry, store.shifts);
+          case 'date':
+            return entry.date;
+          case 'type':
+            return entry.type;
+          case 'hours':
+            return entry.hours;
+          case 'amount':
+            return signedLedgerAmount(entry);
+          case 'notes':
+            return entry.notes;
+          default:
+            return '';
         }
       }
     });
   }
-
+  
   function updateEditTypeInputs() {
     const isHourlyPay = editType.value === 'normal';
     editHours.disabled = !isHourlyPay;
     editAmount.disabled = isHourlyPay;
   }
-
+  
   // Recompute completed shifts not already linked by sourceShiftId; rendering and saves call this refresh.
   function renderShiftOptions(preserveStatus = false) {
     const employeeId = ledgerFilter.value;
@@ -545,12 +606,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const ledgeredShiftIds = new Set(store.ledger.entries
       .map(entry => String(entry.sourceShiftId || ''))
       .filter(Boolean));
-    const availableShifts = employee
-      ? store.shifts
-        .filter(shift => shift.isComplete && shift.employee?.id === employeeId && !ledgeredShiftIds.has(String(shift.id)))
-        .sort((a, b) => (b.clockInTime?.getTime() || 0) - (a.clockInTime?.getTime() || 0))
-      : [];
-
+    const availableShifts = employee ?
+      store.shifts
+      .filter(shift => shift.isComplete && shift.employee?.id === employeeId && !ledgeredShiftIds.has(String(shift.id)))
+      .sort((a, b) => (b.clockInTime?.getTime() || 0) - (a.clockInTime?.getTime() || 0)) :
+      [];
+    
     shiftSelect.replaceChildren(new Option('Choose a completed shift', ''));
     for (const shift of availableShifts) {
       const date = shift.clockInTime?.toLocaleDateString() || 'Unknown date';
@@ -559,31 +620,31 @@ document.addEventListener('DOMContentLoaded', async () => {
       const hoursLabel = Number.isFinite(hours) ? hours.toFixed(2) : '0.00';
       shiftSelect.add(new Option(`${date} · ${customer} · ${hoursLabel} paid hours`, shift.id));
     }
-
+    
     shiftSelect.disabled = !employee || availableShifts.length === 0;
     addShiftButton.disabled = shiftSelect.disabled;
     if (!preserveStatus) {
-      shiftLedgerStatus.textContent = !employee
-        ? 'Choose an employee above to find completed shifts.'
-        : availableShifts.length
-          ? `${availableShifts.length} completed shift${availableShifts.length === 1 ? '' : 's'} available to add.`
-          : 'No completed shifts are available to add for this employee.';
+      shiftLedgerStatus.textContent = !employee ?
+        'Choose an employee above to find completed shifts.' :
+        availableShifts.length ?
+        `${availableShifts.length} completed shift${availableShifts.length === 1 ? '' : 's'} available to add.` :
+        'No completed shifts are available to add for this employee.';
     }
   }
-
+  
   function formatSignedLedgerAmount(amount) {
     if (!amount) return '$0.00';
     return `${amount < 0 ? '−' : '+'}$${Math.abs(amount).toFixed(2)}`;
   }
-
+  
   function formatLedgerBalance(amount) {
     return `${amount < 0 ? '−' : ''}$${Math.abs(amount).toFixed(2)}`;
   }
-
+  
   function createLedgerCalendarCard(entry) {
     const type = String(entry.type || '').toLowerCase();
-    const typeLabel = entry.sourceShiftId && type === 'normal'
-      ? 'Shift pay' : type ? type.charAt(0).toUpperCase() + type.slice(1) : 'Unspecified';
+    const typeLabel = entry.sourceShiftId && type === 'normal' ?
+      'Shift pay' : type ? type.charAt(0).toUpperCase() + type.slice(1) : 'Unspecified';
     const itemLabel = ledgerItemLabel(entry, store.shifts);
     const signedAmount = signedLedgerAmount(entry);
     const itemActionLabel = `${itemLabel}${entry.date ? `, ${entry.date}` : ''}`;
@@ -616,16 +677,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     card.append(fields, actions);
     return card;
   }
-
+  
   function renderLedgerCalendarDay(date, dayEntries, allEntries) {
     ledgerCalendarSelectedDate.textContent = date.toLocaleDateString(undefined, {
-      weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric'
     });
     const currentEntries = allEntries || [];
     const balance = ledgerBalanceCents(currentEntries) / 100;
     ledgerCalendarBalance.textContent = formatLedgerBalance(balance);
     ledgerCalendarHours.textContent = `${sumLedgerHours(currentEntries).toFixed(2)} h`;
-
+    
     ledgerCalendarDayList.replaceChildren();
     if (!ledgerFilter.value) {
       ledgerCalendarDayList.appendChild(makeElement('p', 'ledger-mobile-empty', 'Choose an employee above to browse ledger entries by date.'));
@@ -634,7 +698,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     } else {
       dayEntries.forEach(entry => ledgerCalendarDayList.appendChild(createLedgerCalendarCard(entry)));
     }
-
+    
     ledgerCalendarUndatedList.replaceChildren();
     const undatedEntries = currentEntries.filter(entry => !calendarDateKey(entry.date));
     if (!undatedEntries.length) {
@@ -643,7 +707,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       undatedEntries.forEach(entry => ledgerCalendarUndatedList.appendChild(createLedgerCalendarCard(entry)));
     }
   }
-
+  
   calendarDisplay = setupCalendarDisplay({
     listButton: document.getElementById('ledger-list-view-button'),
     calendarButton: document.getElementById('ledger-calendar-view-button'),
@@ -662,7 +726,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     },
     renderSelectedDay: renderLedgerCalendarDay
   });
-
+  
   // Rebuild desktop, mobile, summary, and calendar output from the store snapshot, avoiding stale dynamic rows.
   function renderLedger() {
     renderShiftOptions();
@@ -684,13 +748,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       calendarDisplay.refresh();
       return;
     }
-
+    
     mobileSummary.hidden = false;
     const employee = store.employees.get(filterValue);
-    ledgerOwner.textContent = filterValue === 'unassigned'
-      ? 'Legacy entries without an employee assignment'
-      : `Ledger for ${employee?.name || 'this employee'}`;
-
+    ledgerOwner.textContent = filterValue === 'unassigned' ?
+      'Legacy entries without an employee assignment' :
+      `Ledger for ${employee?.name || 'this employee'}`;
+    
     const entries = filteredEntries();
     downloadLedgerButton && (downloadLedgerButton.disabled = false);
     if (entries.length === 0) {
@@ -705,9 +769,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         const row = document.createElement('tr');
         const type = String(entry.type || '').toLowerCase();
         const signedAmount = signedLedgerAmount(entry);
-        const typeLabel = entry.sourceShiftId && type === 'normal'
-          ? 'Shift pay'
-          : type ? type.charAt(0).toUpperCase() + type.slice(1) : '';
+        const typeLabel = entry.sourceShiftId && type === 'normal' ?
+          'Shift pay' :
+          type ? type.charAt(0).toUpperCase() + type.slice(1) : '';
         const itemLabel = ledgerItemLabel(entry, store.shifts);
         const itemActionLabel = `${itemLabel}${entry.date ? `, ${entry.date}` : ''}`;
         const amountText = `${signedAmount < 0 ? '-' : ''}$${Math.abs(signedAmount).toFixed(2)}`;
@@ -742,7 +806,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         actionCell.appendChild(rowActions);
         row.appendChild(actionCell);
         tableBody.appendChild(row);
-
+        
         const card = document.createElement('details');
         card.className = 'ledger-mobile-card';
         const summary = document.createElement('summary');
@@ -775,7 +839,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         mobileList.appendChild(card);
       });
     }
-
+    
     const total = ledgerBalanceCents(entries) / 100;
     const balanceText = formatLedgerBalance(total);
     totalRow.innerHTML = `<strong>Balance: ${balanceText}</strong>`;
@@ -785,19 +849,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     mobileHours.textContent = `${totalHours.toFixed(2)} h`;
     calendarDisplay.refresh();
   }
-
+  
   // Keep export labels, tooltip, and accessible name synchronized with the selected format.
   function updateDownloadButton() {
     if (!downloadLedgerButton) return;
     const format = downloadFormat?.value || 'xlsx';
-    downloadLedgerButton.textContent = format === 'pdf'
-      ? 'Print / Save PDF' : format === 'csv' ? 'Download CSV' : 'Download spreadsheet';
-    downloadLedgerButton.title = format === 'pdf'
-      ? 'Open a polished ledger statement and print or save as PDF'
-      : format === 'csv' ? 'Download the ledger as UTF-8 CSV' : 'Download the ledger as an XLSX spreadsheet';
-    downloadLedgerButton.setAttribute('aria-label', format === 'pdf'
-      ? 'Print or save employee ledger statement as PDF'
-      : 'Download employee ledger for Google Sheets or Excel');
+    downloadLedgerButton.textContent = format === 'pdf' ?
+      'Print / Save PDF' : format === 'csv' ? 'Download CSV' : 'Download spreadsheet';
+    downloadLedgerButton.title = format === 'pdf' ?
+      'Open a polished ledger statement and print or save as PDF' :
+      format === 'csv' ? 'Download the ledger as UTF-8 CSV' : 'Download the ledger as an XLSX spreadsheet';
+    downloadLedgerButton.setAttribute('aria-label', format === 'pdf' ?
+      'Print or save employee ledger statement as PDF' :
+      'Download employee ledger for Google Sheets or Excel');
   }
   downloadFormat?.addEventListener('change', updateDownloadButton);
   updateDownloadButton();
@@ -807,8 +871,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const entries = filteredEntries();
     const total = ledgerBalanceCents(entries) / 100;
     const totalHours = sumLedgerHours(entries);
-    const owner = store.employees.get(ledgerFilter.value)?.name
-      || (ledgerFilter.value === 'unassigned' ? 'Unassigned legacy entries' : ledgerOwner.textContent || 'Selected ledger');
+    const owner = store.employees.get(ledgerFilter.value)?.name ||
+      (ledgerFilter.value === 'unassigned' ? 'Unassigned legacy entries' : ledgerOwner.textContent || 'Selected ledger');
     const exportData = {
       owner,
       entries: entries.map(entry => ({ ...entry, itemLabel: ledgerItemLabel(entry, store.shifts) })),
@@ -823,9 +887,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         ledgerEntryStatus.textContent = 'Preparing PDF statement…';
         try {
           const result = await saveLedgerPdfWithAppMint(exportData, fileName, window.AppMint);
-          ledgerEntryStatus.textContent = result?.ok
-            ? `Saved ${result.fileName || `${fileName}.pdf`} to Downloads.`
-            : `PDF save failed: ${result?.message || 'Please try again.'}`;
+          ledgerEntryStatus.textContent = result?.ok ?
+            `Saved ${result.fileName || `${fileName}.pdf`} to Downloads.` :
+            `PDF save failed: ${result?.message || 'Please try again.'}`;
         } catch (error) {
           ledgerEntryStatus.textContent = `PDF save failed: ${error?.message || 'Please try again.'}`;
         }
@@ -836,9 +900,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       return;
     }
-    const blob = format === 'csv'
-      ? createLedgerCsvBlob(formatLedgerCsv(exportData))
-      : createLedgerWorkbookBlob(exportData);
+    const blob = format === 'csv' ?
+      createLedgerCsvBlob(formatLedgerCsv(exportData)) :
+      createLedgerWorkbookBlob(exportData);
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -846,21 +910,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
-
+  
   ledgerFilter.addEventListener('change', () => {
     if (store.employees.has(ledgerFilter.value)) employeeSelect.value = ledgerFilter.value;
     renderLedger();
   });
-
+  
   if (store.recentlyArchivedLedgerIds.length) {
     ledgerEntryStatus.textContent = 'A zero-balance ledger was archived. View archived ledger history to review it.';
   }
-
+  
   // Persist a completed shift through store; the prompt edits it or allows zero-balance archival.
   shiftLedgerForm.addEventListener('submit', async event => {
     event.preventDefault();
     if (!shiftLedgerForm.reportValidity()) return;
-
+    
     const shiftId = shiftSelect.value;
     ledgerEntryStatus.textContent = '';
     addShiftButton.disabled = true;
@@ -902,10 +966,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       renderShiftOptions(true);
     }
   });
-
+  
   renderLedger();
   updateTypeInputs();
-
+  
   // Copy a stored entry into the modal and remember its trigger so focus can return after close.
   function openEditDialog(entry, trigger) {
     if (!editDialog || !editForm || !entry) return;
@@ -923,7 +987,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     editDialog.showModal();
     editDate.focus();
   }
-
+  
   editType.addEventListener('change', updateEditTypeInputs);
   editCancel.addEventListener('click', () => editDialog.close());
   editDialog.addEventListener('close', async () => {
@@ -956,19 +1020,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     const replacementTrigger = editTriggers.find(button => button.getClientRects?.().length > 0) || editTriggers[0];
     (replacementTrigger || ledgerFilter).focus();
   });
-
+  
   // Validate modal values, recalculate normal-pay amounts from wage, and persist through the store.
   editForm.addEventListener('submit', async event => {
     event.preventDefault();
     editError.textContent = '';
     if (!editForm.reportValidity() || !editingEntryId) return;
-
+    
     const entry = store.ledger.getEntry(editingEntryId);
     if (!entry) {
       editError.textContent = 'This ledger entry could not be found. Close the dialog and try again.';
       return;
     }
-
+    
     const type = editType.value;
     const updates = {
       date: editDate.value,
@@ -995,7 +1059,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       updates.amount = amount;
       if (String(entry.type || '').toLowerCase() === 'normal') updates.hours = 0;
     }
-
+    
     editSave.disabled = true;
     editSave.textContent = 'Saving…';
     try {
@@ -1019,7 +1083,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       editSave.textContent = 'Save changes';
     }
   });
-
+  
   // Validate and persist a manual entry; normal pay derives amount from hours and wage.
   form.addEventListener('submit', async event => {
     event.preventDefault();
@@ -1030,7 +1094,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       window.alert('Choose an employee before adding a ledger entry.');
       return;
     }
-
+    
     const type = typeSelect.value;
     const notes = document.getElementById('notes').value.trim();
     let hours = 0;
@@ -1049,7 +1113,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         return;
       }
     }
-
+    
     const submitButton = form.querySelector('button[type="submit"]');
     submitButton.disabled = true;
     try {
@@ -1068,9 +1132,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       typeSelect.value = 'normal';
       updateTypeInputs();
       employeeSelect.value = employeeId;
-      ledgerEntryStatus.textContent = entry.archivedOnZero
-        ? 'Balance settled at $0.00. Ledger history was archived; view it in Ledger archive.'
-        : '';
+      ledgerEntryStatus.textContent = entry.archivedOnZero ?
+        'Balance settled at $0.00. Ledger history was archived; view it in Ledger archive.' :
+        '';
     } catch (error) {
       console.error('Unable to save ledger entry:', error);
       if (error.entrySaved) {
@@ -1089,7 +1153,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       submitButton.disabled = false;
     }
   });
-
+  
   // One delegated handler serves desktop, mobile, and calendar buttons rebuilt by renderLedger.
   async function handleLedgerAction(event) {
     const editButton = event.target.closest('.edit-ledger-btn[data-id]');
@@ -1119,7 +1183,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       window.alert('This ledger entry could not be deleted. Please try again.');
     }
   }
-
+  
   tableBody.addEventListener('click', handleLedgerAction);
   mobileList.addEventListener('click', handleLedgerAction);
   document.getElementById('ledger-calendar-view').addEventListener('click', handleLedgerAction);

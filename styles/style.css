@@ -174,32 +174,38 @@ body.app-body.keyboard-open {
   font-weight: bold;
   
   /* 1. Create a wide multi-color gradient */
-  background: linear-gradient(
-    90deg,
-    var(--ink-soft),
-    var(--green),
-    var(--green-soft),
-    var(--amber),
-    var(--ink),
-    var(--green-deep)
-  );
+  background: linear-gradient(90deg,
+      var(--ink-soft),
+      var(--green),
+      var(--green-soft),
+      var(--amber),
+      var(--ink),
+      var(--green-deep));
   
   filter: invert(1);
   background-size: 300% 300%;
-
+  
   /* 2. Clip the background to the shape of the text */
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-
+  
   /* 3. Slowly animate the gradient position */
   animation: shiftGradient 11s ease infinite;
 }
 
 @keyframes shiftGradient {
-  0%   { background-position: 0% 50%;}
-  50%  { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
+  0% {
+    background-position: 0% 50%;
+  }
+  
+  50% {
+    background-position: 100% 50%;
+  }
+  
+  100% {
+    background-position: 0% 50%;
+  }
 }
 
 /* The navigation panel overlays content rather than changing the iframe's available width. */
@@ -629,7 +635,7 @@ body.app-body.keyboard-open {
   body.app-body {
     overflow: hidden;
   }
-
+  
   .app-shell {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
@@ -639,53 +645,53 @@ body.app-body.keyboard-open {
     min-height: 0;
     padding: 8px;
   }
-
+  
   .sidebar {
     gap: 8px;
     padding: 4px 6px;
     border-radius: 14px;
   }
-
+  
   .brand {
     min-height: 44px;
     gap: 7px;
     padding: 0;
     border-bottom: 0;
   }
-
+  
   .brand-mark {
     width: 34px;
     height: 34px;
     flex-basis: 34px;
     border-radius: 11px;
   }
-
+  
   .sidebar-nav {
     gap: 5px;
     padding: 8px;
     width: min(360px, 100%);
   }
-
+  
   .nav-picker-toggle {
     min-width: 120px;
     min-height: 44px;
     gap: 7px;
     padding: 5px 8px;
   }
-
+  
   .nav-accent {
     display: none;
   }
-
+  
   .nav-group-toggle {
     min-height: 44px;
   }
-
+  
   .nav-group-pages {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
+  
   .nav-link {
     min-width: 0;
     min-height: 44px;
@@ -694,51 +700,51 @@ body.app-body.keyboard-open {
     border: 1px solid transparent;
     overflow-wrap: anywhere;
   }
-
+  
   .nav-link svg {
     width: 15px;
     height: 15px;
     flex-basis: 15px;
   }
-
+  
   .nav-link[aria-current="page"] {
     border-color: var(--green-line);
   }
-
+  
   .nav-arrow {
     display: none;
   }
-
+  
   .app-main {
     min-height: 0;
   }
-
+  
   .topbar {
     min-height: 58px;
     padding: 0 4px 10px;
   }
-
+  
   .topbar h1 {
     font-size: 18px;
   }
-
+  
   .workspace-frame {
     min-height: 0;
     border-radius: 16px;
   }
-
+  
   .workspace-frame iframe {
     min-height: 0;
   }
-
+  
   .site-footer {
     padding: 8px 3px 0;
   }
-
+  
   .app-body.keyboard-open .app-main {
     min-height: 0;
   }
-
+  
   .app-body.keyboard-open .workspace-frame,
   .app-body.keyboard-open .workspace-frame iframe {
     min-height: 0;
@@ -750,53 +756,53 @@ body.app-body.keyboard-open {
   .brand-copy strong {
     font-size: 13px;
   }
-
+  
   .brand-copy small {
     font-size: 10px;
   }
-
+  
   .nav-picker-toggle {
     max-width: 52%;
   }
-
+  
   .topbar {
     flex-wrap: wrap;
     row-gap: 6px;
   }
-
+  
   .topbar-tools {
     gap: 5px;
   }
-
+  
   .topbar-date {
     padding: 7px 8px;
     font-size: 9px;
   }
-
+  
   .topbar-eyebrow {
     font-size: 8px;
   }
-
+  
   .home-benefits {
     grid-template-columns: 1fr;
     gap: 13px;
   }
-
+  
   .site-footer {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     row-gap: 6px;
   }
-
+  
   .site-footer-app-link {
     grid-column: 1 / -1;
     grid-row: 2;
   }
-
+  
   .site-footer-link {
     grid-column: 1;
     grid-row: 2;
   }
-
+  
   .site-footer-meta {
     grid-column: 2;
     grid-row: 2;
@@ -809,11 +815,11 @@ body.app-body.keyboard-open {
   .brand-mark {
     display: none;
   }
-
+  
   .nav-picker-toggle {
     min-width: 0;
   }
-
+  
   .nav-group-pages {
     grid-template-columns: minmax(0, 1fr);
   }

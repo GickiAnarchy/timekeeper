@@ -12,7 +12,7 @@ export function asValidDate(value) {
 export function getCustomerById(customers, customerId) {
   const id = String(customerId ?? '');
   if (!id) return null;
-
+  
   if (typeof customers?.get === 'function') {
     return customers.get(id) ?? customers.get(Number(id)) ?? null;
   }
@@ -125,23 +125,23 @@ export function normalizeShiftRecord(shift, { allowOpen = false } = {}) {
   }
   const start = validShiftDate(shift.clockInTime);
   if (!start) throw new TypeError(`Shift ${id} needs a valid clock-in date and time.`);
-  const end = shift.clockOutTime === null || shift.clockOutTime === undefined || shift.clockOutTime === ''
-    ? null
-    : validShiftDate(shift.clockOutTime);
+  const end = shift.clockOutTime === null || shift.clockOutTime === undefined || shift.clockOutTime === '' ?
+    null :
+    validShiftDate(shift.clockOutTime);
   if (shift.clockOutTime !== null && shift.clockOutTime !== undefined && shift.clockOutTime !== '' && !end) {
     throw new TypeError(`Shift ${id} needs a valid clock-out date and time.`);
   }
   if (end) validateShiftTimeRange(start, end, isNotWork);
   else if (!allowOpen || isNotWork) throw new TypeError(`Shift ${id} needs a valid clock-out time.`);
-
+  
   const paidHoursValue = shift.paidHours;
-  const paidHours = paidHoursValue === null || paidHoursValue === undefined || paidHoursValue === ''
-    ? null
-    : typeof paidHoursValue === 'number' ? paidHoursValue : Number.NaN;
+  const paidHours = paidHoursValue === null || paidHoursValue === undefined || paidHoursValue === '' ?
+    null :
+    typeof paidHoursValue === 'number' ? paidHoursValue : Number.NaN;
   if (paidHours !== null && (!Number.isFinite(paidHours) || paidHours < 0)) {
     throw new TypeError(`Shift ${id} needs valid non-negative paid hours.`);
   }
-
+  
   const sourceBreaks = shift.breaks ?? [];
   if (!Array.isArray(sourceBreaks)) throw new TypeError(`Shift ${id} has invalid break data.`);
   const normalizedBreaks = sourceBreaks.map((item, index) => {
@@ -154,7 +154,7 @@ export function normalizeShiftRecord(shift, { allowOpen = false } = {}) {
       throw new TypeError(`Shift ${id} break ${index + 1} needs valid start and end times.`);
     }
     if (breakStart < start || (end && breakStart > end) ||
-        (breakEnd && (breakEnd <= breakStart || (end && breakEnd > end)))) {
+      (breakEnd && (breakEnd <= breakStart || (end && breakEnd > end)))) {
       throw new TypeError(`Shift ${id} break ${index + 1} must fall within the shift and end after it starts.`);
     }
     if (!breakEnd && (!allowOpen || end || isNotWork)) {
@@ -168,7 +168,7 @@ export function normalizeShiftRecord(shift, { allowOpen = false } = {}) {
       throw new TypeError(`Shift ${id} break times cannot overlap.`);
     }
   }
-
+  
   return {
     id,
     employeeId,
@@ -218,7 +218,7 @@ export function planLedgerEntryDeletion(entries = [], entryId) {
 export function sortTableRows(rows = [], { key, direction = 'ascending', type = 'text', getValue = row => row?.[key] } = {}) {
   const source = Array.isArray(rows) ? rows : [];
   if (!key || !['ascending', 'descending'].includes(direction)) return [...source];
-
+  
   const normalizedType = ['number', 'date'].includes(type) ? type : 'text';
   const comparable = value => {
     if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) return null;
@@ -229,16 +229,16 @@ export function sortTableRows(rows = [], { key, direction = 'ascending', type = 
     if (normalizedType === 'date') return asValidDate(value)?.getTime() ?? null;
     return String(value).trim();
   };
-
+  
   return source.map((row, index) => ({ row, index, value: comparable(getValue(row, key)) }))
     .sort((a, b) => {
       if (a.value === null || b.value === null) {
         if (a.value === null && b.value === null) return a.index - b.index;
         return a.value === null ? 1 : -1;
       }
-      const comparison = normalizedType === 'text'
-        ? a.value.localeCompare(b.value, undefined, { numeric: true, sensitivity: 'base' })
-        : a.value - b.value;
+      const comparison = normalizedType === 'text' ?
+        a.value.localeCompare(b.value, undefined, { numeric: true, sensitivity: 'base' }) :
+        a.value - b.value;
       return comparison === 0 ? a.index - b.index : direction === 'descending' ? -comparison : comparison;
     })
     .map(item => item.row);
@@ -273,7 +273,7 @@ export function actualShiftHours(clockInTime, clockOutTime, breaks = []) {
   const start = asValidDate(clockInTime);
   const end = asValidDate(clockOutTime);
   if (!start || !end || end <= start) return 0;
-
+  
   const intervals = (Array.isArray(breaks) ? breaks : [])
     .map(item => ({ start: asValidDate(item?.start), end: asValidDate(item?.end) }))
     .filter(item => item.start && item.end && item.end > item.start)
@@ -283,7 +283,7 @@ export function actualShiftHours(clockInTime, clockOutTime, breaks = []) {
     }))
     .filter(item => item.end > item.start)
     .sort((a, b) => a.start - b.start);
-
+  
   let breakMs = 0;
   let current = null;
   for (const interval of intervals) {
@@ -295,7 +295,7 @@ export function actualShiftHours(clockInTime, clockOutTime, breaks = []) {
     }
   }
   if (current) breakMs += current.end - current.start;
-
+  
   return Number((Math.max(0, end.getTime() - start.getTime() - breakMs) / 3_600_000).toFixed(2));
 }
 
@@ -370,20 +370,20 @@ export function makeShiftLedgerEntryData(shift) {
   const end = asValidDate(shift?.clockOutTime);
   const employeeId = shift?.employee?.id;
   const shiftId = shift?.id;
-  const hours = Number(typeof shift?.getPaidHours === 'function'
-    ? shift.getPaidHours()
-    : Number.isFinite(shift?.paidHours)
-      ? shift.paidHours
-      : actualShiftHours(start, end, shift?.breaks));
+  const hours = Number(typeof shift?.getPaidHours === 'function' ?
+    shift.getPaidHours() :
+    Number.isFinite(shift?.paidHours) ?
+    shift.paidHours :
+    actualShiftHours(start, end, shift?.breaks));
   const wage = Number(shift?.employee?.wage);
-
+  
   if (!start || !end || end <= start || !employeeId || !shiftId) {
     throw new TypeError('A completed shift with an employee is required.');
   }
   if (!Number.isFinite(hours) || hours < 0 || !Number.isFinite(wage) || wage < 0) {
     throw new TypeError('The shift must have valid non-negative paid hours and an employee wage.');
   }
-
+  
   const year = start.getFullYear();
   const month = String(start.getMonth() + 1).padStart(2, '0');
   const day = String(start.getDate()).padStart(2, '0');
@@ -394,7 +394,7 @@ export function makeShiftLedgerEntryData(shift) {
     .join(' — ');
   const amount = Number((wage * hours).toFixed(2));
   if (!Number.isFinite(amount)) throw new TypeError('The shift pay amount is not valid.');
-
+  
   return {
     employeeId: String(employeeId),
     date: `${year}-${month}-${day}`,
@@ -412,11 +412,11 @@ export function makeShiftLedgerEntryData(shift) {
 export async function persistInvoicePaidStatus(invoice, isPaid, persist) {
   if (!invoice || typeof invoice !== 'object') throw new TypeError('An invoice is required.');
   if (typeof persist !== 'function') throw new TypeError('A persistence function is required.');
-
+  
   const previousStatus = invoice.isPaid;
   const nextStatus = Boolean(isPaid);
   if (Boolean(previousStatus) === nextStatus) return invoice;
-
+  
   invoice.isPaid = nextStatus;
   try {
     await persist(invoice);
@@ -448,7 +448,7 @@ export function repriceInvoiceShiftItems(invoice, billingRate, shifts = []) {
   const rate = Number(billingRate);
   if (!Number.isFinite(rate) || rate < 0) throw new TypeError('A valid non-negative customer billing rate is required.');
   const shiftsById = new Map((Array.isArray(shifts) ? shifts : []).map(shift => [String(shift?.id), shift]));
-
+  
   return (Array.isArray(invoice?.items) ? invoice.items : []).map(item => {
     if (!item?.shiftId) return item;
     const sourceShift = shiftsById.get(String(item.shiftId));
@@ -456,22 +456,22 @@ export function repriceInvoiceShiftItems(invoice, billingRate, shifts = []) {
     const start = asValidDate(sourceShift?.clockInTime);
     const end = asValidDate(sourceShift?.clockOutTime);
     const sourceHasValidTimes = start && end && end > start;
-    const liveHours = sourceHasValidTimes
-      ? typeof sourceShift.getHoursWorked === 'function'
-        ? sourceShift.getHoursWorked()
-        : actualShiftHours(start, end, sourceShift.breaks)
-      : null;
+    const liveHours = sourceHasValidTimes ?
+      typeof sourceShift.getHoursWorked === 'function' ?
+      sourceShift.getHoursWorked() :
+      actualShiftHours(start, end, sourceShift.breaks) :
+      null;
     const sourceHours = savedHours ?? liveHours;
     const hours = sourceHours === null || sourceHours === undefined ? Number.NaN : Number(sourceHours);
     if (!Number.isFinite(hours) || hours < 0) {
       throw new TypeError(`Cannot reprice linked shift ${item.shiftId} because its billed hours are missing and the source shift is unavailable.`);
     }
-
+    
     const rateLabel = `(${hours.toFixed(2)} h × $${rate.toFixed(2)}/h)`;
     const originalName = String(item.name || '').trim();
-    const name = /\([^()]*\d+(?:\.\d+)?\s*h\s*×\s*\$[\d,.]+\s*\/h\)\s*$/i.test(originalName)
-      ? originalName.replace(/\([^()]*\d+(?:\.\d+)?\s*h\s*×\s*\$[\d,.]+\s*\/h\)\s*$/i, rateLabel)
-      : `${originalName || 'Labor'} ${rateLabel}`;
+    const name = /\([^()]*\d+(?:\.\d+)?\s*h\s*×\s*\$[\d,.]+\s*\/h\)\s*$/i.test(originalName) ?
+      originalName.replace(/\([^()]*\d+(?:\.\d+)?\s*h\s*×\s*\$[\d,.]+\s*\/h\)\s*$/i, rateLabel) :
+      `${originalName || 'Labor'} ${rateLabel}`;
     const updated = {
       ...item,
       name,
@@ -488,18 +488,18 @@ export function repriceInvoiceShiftItems(invoice, billingRate, shifts = []) {
 /** Present linked labor grouped by employee while retaining original indexes; manual items remain in flat-list order for editing. */
 export function groupInvoiceItemsByEmployee(items = [], shifts = [], employees = new Map()) {
   const shiftById = new Map((Array.isArray(shifts) ? shifts : []).map(shift => [String(shift?.id), shift]));
-  const employeeById = employees instanceof Map
-    ? employees
-    : new Map((Array.isArray(employees) ? employees : []).map(employee => [String(employee?.id), employee]));
+  const employeeById = employees instanceof Map ?
+    employees :
+    new Map((Array.isArray(employees) ? employees : []).map(employee => [String(employee?.id), employee]));
   const rows = [];
   const laborGroups = new Map();
-
+  
   (Array.isArray(items) ? items : []).forEach((item, index) => {
     if (!item?.shiftId) {
       rows.push({ kind: 'item', item, indices: [index], label: String(item?.name || ''), value: Number(item?.value || 0) });
       return;
     }
-
+    
     const shift = shiftById.get(String(item.shiftId));
     const employeeId = item.shiftSnapshot?.employeeId ?? shift?.employee?.id ?? null;
     const key = employeeId == null || employeeId === '' ? `shift:${String(item.shiftId)}:${index}` : `employee:${String(employeeId)}`;
@@ -520,7 +520,7 @@ export function groupInvoiceItemsByEmployee(items = [], shifts = [], employees =
     } else if (group.employeeName === `Employee ${employeeId}` && shift?.employee?.name) {
       group.employeeName = shift.employee.name;
     }
-
+    
     const hours = Number(item.billedHours ?? item.actualHours ?? item.shiftSnapshot?.billedHours ?? 0);
     const amount = Number(item.value || 0);
     group.items.push({ item, index, shift });
@@ -528,10 +528,10 @@ export function groupInvoiceItemsByEmployee(items = [], shifts = [], employees =
     if (Number.isFinite(hours) && hours >= 0) group.totalHours = Number((group.totalHours + hours).toFixed(2));
     if (Number.isFinite(amount)) group.valueCents += Math.round(amount * 100);
   });
-
-  return rows.map(row => row.kind === 'labor'
-    ? { ...row, value: row.valueCents / 100 }
-    : row);
+  
+  return rows.map(row => row.kind === 'labor' ?
+    { ...row, value: row.valueCents / 100 } :
+    row);
 }
 
 const INVOICE_ITEM_TYPES = ['general', 'material', 'labor', 'payment'];
@@ -590,7 +590,7 @@ export function groupInvoiceItemsByType(items = [], shifts = [], employees = new
     if (!buckets.has(type)) buckets.set(type, []);
     buckets.get(type).push({ item, index });
   });
-
+  
   return INVOICE_ITEM_TYPES.filter(type => buckets.has(type)).map(type => {
     const indexedItems = buckets.get(type);
     const localItems = indexedItems.map(({ item }) => item);
