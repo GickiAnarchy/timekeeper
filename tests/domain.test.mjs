@@ -88,8 +88,8 @@ test('ledger balances are calculated in integer cents with adjustments and advan
   assert.equal(signedLedgerAmount({ type: 'adjustment', amount: -8.5 }), -8.5);
 });
 
-// Regression case: downloads can report credits, deduction magnitudes, and the net after all deductions separately.
-test('ledger financial totals separate money, advances and adjustments, and net after deductions', () => {
+// Regression case: downloads report gross money, advances, adjustments, combined deductions, and net separately.
+test('ledger financial totals separate money, advances, adjustments, and net after deductions', () => {
   assert.deepEqual(ledgerFinancialTotals([
     { type: 'normal', amount: 100.10 },
     { type: 'general', amount: 2.25 },
@@ -97,11 +97,15 @@ test('ledger financial totals separate money, advances and adjustments, and net 
     { type: 'adjustment', amount: -1.00 }
   ]), {
     totalMoney: 102.35,
+    totalAdvances: 12.35,
+    totalAdjustments: 1,
     totalDeductions: 13.35,
     totalAfterDeductions: 89.00
   });
   assert.deepEqual(ledgerFinancialTotals([]), {
     totalMoney: 0,
+    totalAdvances: 0,
+    totalAdjustments: 0,
     totalDeductions: 0,
     totalAfterDeductions: 0
   });

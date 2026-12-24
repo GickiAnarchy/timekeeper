@@ -59,7 +59,7 @@ function element(tag, className, text) {
  * model used by the active ledger's tested CSV, XLSX, and PDF builders. The
  * explicit employee/archive context keeps a combined history understandable.
  */
-function buildArchiveExportData(selectedArchives, archiveRows, labelItem, totalHoursForEntries) {
+function buildArchiveExportData(selectedArchives, archiveRows, labelItem, totalHoursForEntries, { includeArchiveTotals = false } = {}) {
   const archives = (Array.isArray(selectedArchives) ? selectedArchives : []).filter(Boolean);
   const rows = Array.isArray(archiveRows) ? archiveRows : [];
   const archiveById = new Map(archives.map(archive => [String(archive.id), archive]));
@@ -107,11 +107,29 @@ function buildArchiveExportData(selectedArchives, archiveRows, labelItem, totalH
     })
     .map(item => item.entry);
 
+  // Keep each archive's own entry set and closing balance beside the combined export data.
+  const archiveSummaries = includeArchiveTotals
+    ? orderedArchives.map(({ archive }) => {
+      const timestamp = archive.archivedAt ? new Date(archive.archivedAt) : null;
+      const archiveDate = timestamp && !Number.isNaN(timestamp.getTime())
+        ? timestamp.toISOString()
+        : String(archive.archivedAt || '');
+      const closingBalanceCents = Number(archive.balanceCents || 0);
+      return {
+        employeeName: archive.employeeName || 'Unknown employee',
+        archiveDate,
+        archiveStatus: archive.status === 'pending' ? 'Pending' : 'Archived',
+        entries: entries.filter(entry => String(entry.archiveId) === String(archive.id)),
+        closingBalance: Number.isFinite(closingBalanceCents) ? closingBalanceCents / 100 : 0
+      };
+    })
+    : [];
+
   const balanceCents = archives.reduce((sum, archive) => {
     const cents = Number(archive.balanceCents || 0);
     return sum + (Number.isFinite(cents) ? cents : 0);
   }, 0);
-  const owner = archives.length === 1
+  const owner = archives.length === 1 && !includeArchiveTotals
     ? `${archives[0].employeeName || 'Unknown employee'} ledger archive`
     : 'Entire ledger archive history';
 
@@ -121,7 +139,9 @@ function buildArchiveExportData(selectedArchives, archiveRows, labelItem, totalH
     total: balanceCents / 100,
     totalHours: totalHoursForEntries(entries),
     archiveHistory: true,
-    archiveCount: archives.length
+    archiveCount: archives.length,
+    includeArchiveTotals,
+    archiveSummaries
   };
 }
 // END ARCHIVE DOWNLOAD DATA HELPER
@@ -259,12 +279,13 @@ document.addEventListener('DOMContentLoaded', async () => {
    * helpers retain the active ledger's signed amounts and AppMint PDF behavior;
    * PDF output also carries employee and archive-close context on every row.
    */
-  async function downloadArchives(selectedArchives, button) {
+  async function downloadArchives(selectedArchives, button, { includeArchiveTotals = false } = {}) {
     const exportData = buildArchiveExportData(
       selectedArchives,
       store.ledgerArchiveRows,
       ledgerItemLabel,
-      sumLedgerHours
+      sumLedgerHours,
+      { includeArchiveTotals }
     );
     if (exportData.entries.length === 0) {
       archiveStatus.textContent = 'No archived entry details are available to download.';
@@ -312,7 +333,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Filtering is local: changing the select only reruns rendering against the
   // already loaded store, while the button below re-runs persistence loading.
   employeeFilter.addEventListener('change', renderArchive);
-  downloadAllButton.addEventListener('click', () => downloadArchives(store.ledgerArchives, downloadAllButton));
+  downloadAllButton.addEventListener('click', () => downloadArchives(
+    store.ledgerArchives,
+    downloadAllButton,
+    { includeArchiveTotals: true }
+  ));
   archiveList.addEventListener('click', async event => {
     const button = event.target?.closest?.('button[data-archive-download]');
     if (!button) return;

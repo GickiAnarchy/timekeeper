@@ -117,7 +117,7 @@ function csvCell(value, protectFormula = false) {
 
 // One rectangular, typed representation keeps CSV and XLSX exports in lockstep.
 // Build the shared rectangular row model consumed by CSV and OOXML so labels, amounts, totals, and order agree.
-function buildLedgerRows({ owner, entries, total, totalHours, archiveHistory = false }) {
+function buildLedgerRows({ owner, entries, total, totalHours, archiveHistory = false, includeArchiveTotals = false, archiveSummaries = [] }) {
   // Archive exports need a per-row employee, archive close date, and status;
   // ordinary employee-ledger downloads keep their original seven-column layout.
   const headers = archiveHistory
@@ -127,6 +127,7 @@ function buildLedgerRows({ owner, entries, total, totalHours, archiveHistory = f
   const financialTotals = ledgerFinancialTotals(entries);
   const labelIndex = archiveHistory ? 3 : 2;
   const amountIndex = archiveHistory ? 6 : 5;
+  // All summary rows share the same label/amount columns so CSV and XLSX stay aligned.
   const appendAmountSummary = (label, amount) => {
     const values = Array(headers.length).fill('');
     values[labelIndex] = label;
@@ -135,6 +136,27 @@ function buildLedgerRows({ owner, entries, total, totalHours, archiveHistory = f
       values,
       types: values.map((_, index) => index === amountIndex ? 'number' : 'text')
     });
+  };
+  // Heading rows identify the archive whose following financial rows are its subtotals.
+  const appendSummaryHeading = (label, archive = null) => {
+    const values = Array(headers.length).fill('');
+    if (archiveHistory && archive) {
+      values[0] = archive.employeeName || 'Unknown employee';
+      values[1] = archive.archiveDate || '';
+    }
+    values[labelIndex] = label;
+    rows.push({ values, types: values.map(() => 'text') });
+  };
+  // Keep deduction magnitudes separate in the calculation, then show each deduction as a negative export amount.
+  const appendFinancialSummary = (totals, { overall = false } = {}) => {
+    const prefix = overall ? 'Overall total' : 'Total';
+    appendAmountSummary(`${prefix} money (before deductions)`, totals.totalMoney);
+    appendAmountSummary(`${prefix} advances (deductions)`, -totals.totalAdvances);
+    appendAmountSummary(`${prefix} adjustments (deductions)`, -totals.totalAdjustments);
+    const netLabel = overall
+      ? 'Overall total after all deductions'
+      : archiveHistory ? 'Total after all deductions' : 'Total after all deductions (balance)';
+    appendAmountSummary(netLabel, totals.totalAfterDeductions);
   };
   for (const entry of entries) {
     const type = String(entry.type || '').toLowerCase();
@@ -154,18 +176,24 @@ function buildLedgerRows({ owner, entries, total, totalHours, archiveHistory = f
       types: ['text', 'text', 'text', 'text', 'number', 'number', 'text']
     });
   }
-  appendAmountSummary('Total money (before deductions)', financialTotals.totalMoney);
-  appendAmountSummary('Total advances/adjustments (deductions)', -financialTotals.totalDeductions);
-  appendAmountSummary(
-    archiveHistory ? 'Total after all deductions' : 'Total after all deductions (balance)',
-    financialTotals.totalAfterDeductions
-  );
+  // Download-all adds a compact subtotal block for every archived ledger before the grand totals.
+  if (archiveHistory && includeArchiveTotals) {
+    for (const archive of archiveSummaries) {
+      appendSummaryHeading('Archive totals', archive);
+      appendFinancialSummary(ledgerFinancialTotals(archive.entries));
+      appendAmountSummary('Archive closing balance', archive.closingBalance);
+    }
+    appendSummaryHeading('Overall totals');
+    appendFinancialSummary(financialTotals, { overall: true });
+  } else {
+    appendFinancialSummary(financialTotals);
+  }
   if (archiveHistory) {
     const balanceRow = Array(headers.length).fill('');
-    balanceRow[3] = 'Closing balance';
+    balanceRow[labelIndex] = includeArchiveTotals ? 'Overall archive closing balance' : 'Closing balance';
     balanceRow[6] = total;
     const hoursRow = Array(headers.length).fill('');
-    hoursRow[3] = 'Total hours';
+    hoursRow[labelIndex] = 'Total hours';
     hoursRow[5] = totalHours;
     rows.push({ values: balanceRow, types: balanceRow.map((_, index) => index === 6 ? 'number' : 'text') });
     rows.push({ values: hoursRow, types: hoursRow.map((_, index) => index === 5 ? 'number' : 'text') });
@@ -380,7 +408,7 @@ function sortLedgerEntriesForPrint(entries = []) {
 // openLedgerPrintWindow, and the AppMint Android path calls it through
 // saveLedgerPdfWithAppMint. It delegates only row ordering to
 // sortLedgerEntriesForPrint; balances and hours are passed in unchanged.
-function createLedgerPrintDocument({ owner, entries = [], total = 0, totalHours = 0, statementDate = new Date(), archiveHistory = false, archiveCount = 0 }, { autoPrint = true } = {}) {
+function createLedgerPrintDocument({ owner, entries = [], total = 0, totalHours = 0, statementDate = new Date(), archiveHistory = false, archiveCount = 0, includeArchiveTotals = false, archiveSummaries = [] }, { autoPrint = true } = {}) {
   const documentLabel = archiveHistory ? 'Archived Ledger History' : 'Ledger Statement';
   const sectionLabel = archiveHistory ? 'Ledger Archive' : 'Employee Ledger';
   const safeOwner = escapePrintHtml(owner || 'Employee ledger');
@@ -394,6 +422,17 @@ function createLedgerPrintDocument({ owner, entries = [], total = 0, totalHours 
   // Build the PDF's rows from a sorted copy without changing the caller's data.
   const orderedEntries = sortLedgerEntriesForPrint(entries);
   const financialTotals = ledgerFinancialTotals(orderedEntries);
+  // Full-history statements show each archive's breakdown ahead of the combined chronological entry table.
+  const archiveTotalsMarkup = archiveHistory && includeArchiveTotals && Array.isArray(archiveSummaries) && archiveSummaries.length
+    ? `<section class="archive-totals" aria-label="Totals by archived ledger"><h2>Totals by archived ledger</h2><div class="archive-total-grid">${archiveSummaries.map(archive => {
+      const totals = ledgerFinancialTotals(archive.entries);
+      const employeeName = escapePrintHtml(archive.employeeName || 'Unknown employee');
+      const archiveDate = escapePrintHtml(formatPrintArchiveDate(archive.archiveDate));
+      const archiveStatus = escapePrintHtml(archive.archiveStatus || 'Archived');
+      return `<article class="archive-total-card"><h3>${employeeName}</h3><p class="archive-total-meta">Archive closed ${archiveDate} · ${archiveStatus}</p><dl><div><dt>Total money (before deductions)</dt><dd>${formatPrintMoney(totals.totalMoney)}</dd></div><div><dt>Total advances (deductions)</dt><dd>${formatPrintMoney(-totals.totalAdvances)}</dd></div><div><dt>Total adjustments (deductions)</dt><dd>${formatPrintMoney(-totals.totalAdjustments)}</dd></div><div><dt>Total after all deductions</dt><dd>${formatPrintMoney(totals.totalAfterDeductions)}</dd></div><div><dt>Archive closing balance</dt><dd>${formatPrintMoney(archive.closingBalance)}</dd></div></dl></article>`;
+    }).join('')}</div></section>`
+    : '';
+  const totalLabelPrefix = includeArchiveTotals ? 'Overall total' : 'Total';
   const columnsMarkup = archiveHistory
     ? '<col class="employee"><col class="archive-date"><col class="date"><col class="item"><col class="type"><col class="hours"><col class="amount"><col class="notes"><col class="status">'
     : '<col class="date"><col class="item"><col class="type"><col class="hours"><col class="amount"><col class="notes">';
@@ -447,6 +486,15 @@ h1 { margin: 0; font-size: 23pt; letter-spacing: -.04em; }
 .summary-card strong { font-size: 17pt; font-variant-numeric: tabular-nums; }
 .summary-card.balance-negative strong { color: #a63232; }
 .summary-card.balance-positive strong { color: #247044; }
+.archive-totals { margin: 0 0 24px; }
+.archive-total-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.archive-total-card { padding: 12px 14px; background: #fbfcfb; border: 1px solid #dfe8e0; border-radius: 11px; break-inside: avoid; }
+.archive-total-card h3 { margin: 0; font-size: 11pt; }
+.archive-total-meta { margin: 3px 0 8px; color: #637169; font-size: 8pt; }
+.archive-total-card dl { display: grid; gap: 6px; margin: 0; }
+.archive-total-card dl div { display: flex; justify-content: space-between; gap: 8px; padding-top: 5px; border-top: 1px solid #e4e9e5; }
+.archive-total-card dt { color: #536259; font-size: 8pt; }
+.archive-total-card dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 h2 { margin: 0 0 10px; font-size: 12pt; }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 col.date { width: 13%; } col.item { width: 19%; } col.type { width: 14%; } col.hours { width: 10%; } col.amount { width: 15%; } col.notes { width: 29%; }
@@ -473,7 +521,8 @@ tbody tr.is-adjustment { background: #fff8e9; }
 </style></head><body>
 <div class="screen-only"><p>Page numbers appear in supported browsers. Otherwise, enable “Headers and footers” in the print dialog.</p><div><button type="button" id="print-again">Print / Save PDF</button> <button class="secondary" type="button" id="close-preview">Close preview</button></div></div>
 <main><header class="statement-heading"><div><p class="eyebrow">Timekeeper · ${sectionLabel}</p><h1>${documentLabel}</h1><p class="employee-name">${safeOwner}</p></div><div class="statement-date"><span>Statement date</span><strong>${safeDate}</strong></div></header>
-<section class="summary" aria-label="Ledger summary"><div class="summary-card"><span>Total money (before deductions)</span><strong>${formatPrintMoney(financialTotals.totalMoney)}</strong></div><div class="summary-card"><span>Total advances/adjustments (deductions)</span><strong>${formatPrintMoney(-financialTotals.totalDeductions)}</strong></div><div class="summary-card ${financialTotals.totalAfterDeductions < 0 ? 'balance-negative' : 'balance-positive'}"><span>Total after all deductions</span><strong>${formatPrintMoney(financialTotals.totalAfterDeductions)}</strong></div>${archiveHistory ? `<div class="summary-card ${Number(total) < 0 ? 'balance-negative' : 'balance-positive'}"><span>Archive closing balance</span><strong>${formatPrintMoney(total)}</strong></div>` : ''}<div class="summary-card"><span>Total hours</span><strong>${safeHours}</strong></div><div class="summary-card"><span>${archiveHistory ? 'Archive records' : 'Entries'}</span><strong>${archiveHistory ? Number(archiveCount || 0) : orderedEntries.length}</strong></div></section>
+<section class="summary" aria-label="Ledger summary"><div class="summary-card"><span>${totalLabelPrefix} money (before deductions)</span><strong>${formatPrintMoney(financialTotals.totalMoney)}</strong></div><div class="summary-card"><span>${totalLabelPrefix} advances (deductions)</span><strong>${formatPrintMoney(-financialTotals.totalAdvances)}</strong></div><div class="summary-card"><span>${totalLabelPrefix} adjustments (deductions)</span><strong>${formatPrintMoney(-financialTotals.totalAdjustments)}</strong></div><div class="summary-card ${financialTotals.totalAfterDeductions < 0 ? 'balance-negative' : 'balance-positive'}"><span>${totalLabelPrefix} after all deductions</span><strong>${formatPrintMoney(financialTotals.totalAfterDeductions)}</strong></div>${archiveHistory ? `<div class="summary-card ${Number(total) < 0 ? 'balance-negative' : 'balance-positive'}"><span>${includeArchiveTotals ? 'Overall archive closing balance' : 'Archive closing balance'}</span><strong>${formatPrintMoney(total)}</strong></div>` : ''}<div class="summary-card"><span>Total hours</span><strong>${safeHours}</strong></div><div class="summary-card"><span>${archiveHistory ? 'Archive records' : 'Entries'}</span><strong>${archiveHistory ? Number(archiveCount || 0) : orderedEntries.length}</strong></div></section>
+${archiveTotalsMarkup}
 <h2>${archiveHistory ? 'Archived entries' : 'Ledger entries'}</h2><div class="table-wrap"><table class="${archiveHistory ? 'archive-history-table' : ''}" aria-label="${archiveHistory ? 'Archived ledger history' : 'Employee ledger entries'}"><colgroup>${columnsMarkup}</colgroup><thead><tr>${headersMarkup}</tr></thead><tbody>${rowMarkup}</tbody></table></div>
 <p class="statement-footer">${archiveHistory ? 'This file contains read-only archived ledger snapshots. Advances and adjustments are shown as deductions.' : 'Prepared from the selected employee ledger. Advances and adjustments are shown as deductions.'}</p></main>
 ${printScript}

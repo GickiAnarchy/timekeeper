@@ -60,20 +60,24 @@ export function ledgerBalanceCents(entries = []) {
   }, 0);
 }
 
-/** Split ledger amounts into gross non-deduction money, deduction magnitudes, and net after deductions using integer cents. */
+/** Split money, advance deductions, and adjustment deductions into cent-safe totals. */
 export function ledgerFinancialTotals(entries = []) {
   const totals = (Array.isArray(entries) ? entries : []).reduce((sum, entry) => {
     const type = String(entry?.type || '').toLowerCase();
     const amountCents = Math.round(signedLedgerAmount(entry) * 100);
-    if (type === 'advance' || type === 'adjustment') sum.deductionsCents += Math.abs(amountCents);
+    if (type === 'advance') sum.advancesCents += Math.abs(amountCents);
+    else if (type === 'adjustment') sum.adjustmentsCents += Math.abs(amountCents);
     else sum.moneyCents += amountCents;
     return sum;
-  }, { moneyCents: 0, deductionsCents: 0 });
+  }, { moneyCents: 0, advancesCents: 0, adjustmentsCents: 0 });
 
+  const totalDeductionsCents = totals.advancesCents + totals.adjustmentsCents;
   return {
     totalMoney: totals.moneyCents / 100,
-    totalDeductions: totals.deductionsCents / 100,
-    totalAfterDeductions: (totals.moneyCents - totals.deductionsCents) / 100
+    totalAdvances: totals.advancesCents / 100,
+    totalAdjustments: totals.adjustmentsCents / 100,
+    totalDeductions: totalDeductionsCents / 100,
+    totalAfterDeductions: (totals.moneyCents - totalDeductionsCents) / 100
   };
 }
 
