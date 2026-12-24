@@ -1,3 +1,4 @@
+/* Shared theme tokens come from ui.css; this file adds the people-management page layout and component states. */
 @import url("./ui.css");
 
 * {
@@ -23,6 +24,7 @@ body {
   color: var(--ink);
 }
 
+/* Center the page content while allowing the list/form regions to use the available width. */
 /* Layout Container */
 .main-container {
   display: flex;
@@ -45,6 +47,7 @@ body {
 
 .people-admin-note a { color: var(--green-deep); font-weight: 750; }
 
+/* Native details/summary supplies disclosure behavior; these rules provide the visual plus/minus affordance. */
 /* Collapsible Details Styling */
 .management-section {
   background: var(--surface);
@@ -89,6 +92,7 @@ body {
   margin-bottom: 15px;
 }
 
+/* Each people section stacks on narrow screens and becomes a list/form grid at tablet width. */
 /* Content Grid inside Details */
 .section-content {
   display: grid;
@@ -107,6 +111,7 @@ body {
   }
 }
 
+/* List rows are the visual target of data.js renderEmpList/renderCustList, including their empty states. */
 /* Lists */
 .list-container {
   min-width: 0;
@@ -198,6 +203,7 @@ body {
   border: 1px dashed var(--border) !important;
 }
 
+/* Add forms mirror the input IDs in basic-data.html and keep labels, fields, and actions readable. */
 /* Add-record Forms */
 .form-container {
   background-color: var(--surface);
@@ -279,6 +285,7 @@ body {
   margin-top: 15px;
 }
 
+/* Shared action styling distinguishes primary submission, reset, and destructive delete controls. */
 /* Buttons */
 .btn {
   min-height: 38px;
@@ -309,6 +316,7 @@ body {
   background-color: var(--surface-hover);
 }
 
+/* These modal rules are shared by the admin edit UI when that flow is present, including keyboard/focus-friendly sizing. */
 /* Accessible native edit dialog */
 .people-edit-modal {
   position: fixed;
@@ -516,6 +524,7 @@ body {
   cursor: wait;
 }
 
+/* Small screens switch the edit fields and list rows to a single-column, touch-friendly layout. */
 @media (max-width: 520px) {
   body {
     padding: 14px;

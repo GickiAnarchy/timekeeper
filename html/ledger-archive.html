@@ -3,20 +3,29 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
+    <!-- The page-specific stylesheet is layered on the shared UI tokens and controls. -->
     <link rel="stylesheet" href="../styles/ledger-archive.css?v=ledger-admin-1">
+    <!-- Keyboard and admin modules are deferred so the document is available when they run. -->
     <script type="module" src="../scripts/keyboard.mjs" defer></script>
-    <script type="module" src="../scripts/admin.js?v=runtime-repair-4" defer></script>
+    <script type="module" src="../scripts/admin.js?v=admin-auth-persistence-1" defer></script>
+    <!-- This controller loads archive data, wires controls, and renders archive cards. -->
     <script type="module" src="../scripts/ledger-archive.js" defer></script>
     <title>Ledger Archive · Timekeeper</title>
   </head>
   <body>
+    <!--
+      The main archive surface contains the page heading/filter, operational
+      status and maintenance action, then the JavaScript-rendered archive list.
+    -->
     <main class="archive-section">
+      <!-- Heading copy explains why settled records remain separate from the active ledger. -->
       <header class="archive-heading">
         <div>
           <p class="archive-eyebrow">PAYROLL HISTORY</p>
           <h1>Ledger Archive</h1>
           <p class="archive-description">Settled ledgers are kept here so the active ledger can start fresh.</p>
         </div>
+        <!-- Changing this select filters the already-loaded archive summaries by employee. -->
         <label class="archive-filter" for="archive-employee-filter">
           Employee
           <select id="archive-employee-filter">
@@ -24,6 +33,23 @@
           </select>
         </label>
       </header>
+      <!-- The format applies to both the per-card download buttons and the full history export. -->
+      <section class="archive-download-controls" aria-label="Archive download options">
+        <label class="archive-download-format" for="archive-download-format">
+          Download format
+          <select id="archive-download-format">
+            <option value="xlsx" selected>Spreadsheet (.xlsx)</option>
+            <option value="csv">CSV (.csv)</option>
+            <option value="pdf">PDF statement</option>
+          </select>
+        </label>
+        <button id="download-all-archives" type="button" disabled>Download entire history</button>
+        <p class="archive-download-help">The full-history download includes every employee archive, even when this page is filtered.</p>
+      </section>
+      <!--
+        Status is an aria-live region for load/persistence feedback. The admin-only
+        fieldset keeps retry maintenance available without exposing it as normal content.
+      -->
       <div class="archive-toolbar">
         <p id="archive-status" role="status" aria-live="polite">Loading archived ledgers…</p>
         <fieldset class="archive-admin-control" data-admin-only aria-label="Ledger archive maintenance">
@@ -31,6 +57,7 @@
           <button id="retry-archive-button" type="button" hidden>Retry pending archive</button>
         </fieldset>
       </div>
+      <!-- The controller replaces this live region with empty-state text or archive cards. -->
       <div id="ledger-archive-list" class="archive-list" aria-live="polite"></div>
     </main>
   </body>

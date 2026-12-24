@@ -1,3 +1,4 @@
+/* Outer card constrains the standalone calendar and provides its surface. */
 .calendar {
   max-width: 350px;
   font-family: sans-serif;
@@ -10,6 +11,7 @@
   max-width: 400px;
 }
 
+/* Weekday labels use the same seven-column geometry as the day grid. */
 .weekdays {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
@@ -20,12 +22,14 @@
   font-size: 0.9rem;
 }
 
+/* JavaScript inserts leading empty slots so dates align beneath their weekday. */
 .days-grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   gap: 6px;
 }
 
+/* Base day-button treatment keeps each day square and visibly interactive. */
 .days-grid button {
   aspect-ratio: 1;
   border: 1px solid #05B781;
@@ -36,6 +40,7 @@
   transition: background 0.2s;
 }
 
+/* Legacy even/odd variants remain available for older markup. */
 .day-button.even {
   aspect-ratio: 1;
   background: linear-gradient(to right, #05B781, #007bff);
@@ -50,12 +55,14 @@
   border-color: #007b78;
 }
 
+/* Hover feedback applies to ordinary and shift-marked day buttons. */
 .days-grid button:hover {
   background: #007bff;
   color: white;
   border-color: #007bff;
 }
 
+/* Placeholders preserve alignment without displaying empty cells. */
 .empty-slot {
   visibility: hidden;
 }

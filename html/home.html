@@ -1,3 +1,8 @@
+<!--
+  Home is the static dashboard shell. JavaScript fills the elements with IDs
+  below after loading the shared store; the loading rows and em dashes are
+  intentionally useful placeholders before that asynchronous work completes.
+-->
 <!doctype html>
 <html lang="en">
   <head>
@@ -10,6 +15,7 @@
   </head>
   <body class="home-body">
     <main class="home-dashboard">
+      <!-- The hero provides the page promise and the three primary destinations. -->
       <section class="dashboard-hero" aria-labelledby="home-title">
         <div class="hero-copy">
           <p class="home-kicker">MOSHER LAWNS · TEAM WORKSPACE</p>
@@ -23,6 +29,7 @@
         </div>
       </section>
 
+      <!-- Quote content is populated by renderDailyQuote in scripts/home.js. -->
       <section class="daily-quote" aria-label="Quote of the day">
         <span class="quote-mark" aria-hidden="true">“</span>
         <figure class="quote-content">
@@ -32,6 +39,7 @@
         </figure>
       </section>
 
+      <!-- These metric cards are updated from shifts after store loading. -->
       <section class="hours-overview" aria-label="Hours overview">
         <article class="hours-card">
           <div class="metric-icon" aria-hidden="true">◷</div>
@@ -47,8 +55,10 @@
         </article>
       </section>
 
+      <!-- planned.js controls this alert's text/visibility for overdue work. -->
       <p id="planned-overdue-alert" class="planned-overdue-alert" role="alert" aria-atomic="true" hidden></p>
 
+      <!-- Each panel starts with a loading row and is replaced by Home's render functions. -->
       <section class="dashboard-grid" aria-label="Work at a glance">
         <article class="dashboard-panel">
           <div class="panel-heading">
@@ -82,6 +92,7 @@
         </article>
       </section>
 
+      <!-- Keep the calculation contract visible to users, not only in the implementation. -->
       <p class="dashboard-footnote">Hour totals include active shifts up to now and subtract recorded breaks. Active totals update every minute.</p>
     </main>
   </body>

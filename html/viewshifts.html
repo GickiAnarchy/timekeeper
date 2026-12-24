@@ -1,16 +1,20 @@
 <!DOCTYPE html>
 <html lang="en">
+  <!-- Module scripts are deferred so the page exists before the controller wires events. -->
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
-    <link rel="stylesheet" href="../styles/shifts.css">
+    <link rel="stylesheet" href="../styles/shifts.css?v=calendar-view-1">
+    <link rel="stylesheet" href="../styles/calendar-view.css">
     <script type="module" src="../scripts/keyboard.mjs" defer></script>
-    <script type="module" src="../scripts/shifts.js?v=runtime-repair-4" defer></script>
+    <script type="module" src="../scripts/shifts.js?v=calendar-view-1" defer></script>
     <title>Shift History · Timekeeper</title>
   </head>
   <body>
+    <!-- History workspace: filters and list/calendar views share completed-shift data. -->
     <main class="shifts-section">
       <h1>Shift History</h1>
+      <!-- Directory and paid-state controls drive both history presentations. -->
       <div class="shift-toolbar">
         <div class="filters">
           <div class="filter-sel">
@@ -33,14 +37,39 @@
         </div>
       </div>
       <hr>
-      <details class="shift-list-details" open>
-        <summary>Shift List</summary>
-        <ul id="shiftList" class="shifts-list" aria-live="polite">
-          <li class="empty-list shift-card">No Shift History</li>
-        </ul>
-      </details>
+      <div class="history-display-toolbar">
+        <p class="history-display-hint">Browse completed shifts by list or by date.</p>
+        <div class="view-switch" role="group" aria-label="Shift history display">
+          <button type="button" id="shift-list-view-button" aria-pressed="true">List</button>
+          <button type="button" id="shift-calendar-view-button" aria-pressed="false">Calendar</button>
+        </div>
+      </div>
+      <!-- List view is the default; JavaScript replaces its placeholder row after loading. -->
+      <div id="shift-list-view" class="list-view">
+        <details class="shift-list-details" open>
+          <summary>Shift List</summary>
+          <ul id="shiftList" class="shifts-list" aria-live="polite">
+            <li class="empty-list shift-card">No Shift History</li>
+          </ul>
+        </details>
+      </div>
+      <!-- Calendar view summarizes dates and shows the selected day below the grid. -->
+      <section id="shift-calendar-view" class="calendar-view" aria-label="Shift history calendar" hidden>
+        <div class="calendar-navigation">
+          <button type="button" id="shift-calendar-previous" aria-label="Previous month">‹</button>
+          <h2 class="calendar-month-label" id="shift-calendar-month"></h2>
+          <button type="button" id="shift-calendar-next" aria-label="Next month">›</button>
+          <button type="button" id="shift-calendar-today">Today</button>
+        </div>
+        <div id="shift-calendar-grid" class="calendar-grid" aria-label="Shift dates"></div>
+        <section class="calendar-selected-day" aria-live="polite">
+          <h3 id="shift-calendar-selected-date"></h3>
+          <ul id="shift-calendar-day-list" class="calendar-selected-list"></ul>
+        </section>
+      </section>
     </main>
 
+    <!-- Native dialog supports new, edit, and duplicate flows; shifts.js supplies its values. -->
     <dialog class="shift-modal" id="viewShiftModal" aria-labelledby="shift-modal-title">
       <h2 id="shift-modal-title">Shift Details</h2>
       <p id="shift-duplicate-hint" class="field-hint" hidden></p>
@@ -72,6 +101,7 @@
           </div>
           <small class="field-hint">Paid hours affect payroll only; leave blank to use the break-adjusted shift hours.</small>
         </div>
+        <!-- Break rows are dynamic because each shift can contain zero or more breaks. -->
         <div class="shift-data break-section">
           <div class="break-heading">
             <h3>Breaks</h3>
@@ -89,6 +119,7 @@
             <input type="checkbox" id="not-work-checkbox"> Not A Work Shift
           </label>
         </div>
+        <!-- Validation and persistence failures are announced without changing the form layout. -->
         <p id="shift-form-error" class="form-error" role="alert" aria-live="polite"></p>
         <div class="modal-actions">
           <button type="button" id="ok-btn">Save changes</button>

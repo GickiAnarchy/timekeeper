@@ -1,3 +1,4 @@
+<!-- Admin Settings is an owner-gated editing surface; the module controller keeps protected content hidden until Firebase authorization succeeds. -->
 <!doctype html>
 <html lang="en">
   <head>
@@ -5,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
     <link rel="stylesheet" href="../styles/admin.css?v=admin-signout-1">
     <script type="module" src="../scripts/keyboard.mjs" defer></script>
-    <script type="module" src="../scripts/admin.js?v=runtime-repair-4" defer></script>
+    <script type="module" src="../scripts/admin.js?v=admin-auth-persistence-1" defer></script>
     <title>Admin Settings · Mosher Lawns Timekeeper</title>
   </head>
   <body>
@@ -14,10 +15,10 @@
         <p class="admin-kicker">OWNER ACCESS</p>
         <h1 id="owner-auth-title">Sign in to Admin Settings</h1>
         <p id="owner-auth-help">Use the approved owner Firebase account to manage shared admin settings.</p>
-        <label class="admin-auth-field" for="owner-auth-email">
-          <span>Email</span>
-          <input id="owner-auth-email" name="email" type="email" autocomplete="username" required>
-        </label>
+        <!-- <label class="admin-auth-field" for="owner-auth-email">
+          <span>Email</span> -->
+        <input id="owner-auth-email" name="email" type="email" autocomplete="username" placeholder="mindofmagick85@gmail.com" hidden required disabled>
+        <!-- </label> -->
         <label class="admin-auth-field" for="owner-auth-password">
           <span>Password</span>
           <input id="owner-auth-password" name="password" type="password" autocomplete="current-password" required>
@@ -43,6 +44,7 @@
         <p class="admin-sign-out-status" id="admin-sign-out-status" role="status" aria-live="polite" hidden></p>
       </header>
 
+    <!-- Quotes are a shared rotation; this disclosure contains both the current list and the add/edit form. -->
     <!-- QUOTES -->
       <section class="admin-section quote-section" aria-labelledby="quote-section-title">
         <h2 class="admin-heading">
@@ -91,6 +93,7 @@
         </div>
       </section>
       
+    <!-- Employee and customer summaries are intentionally separate sections; edits open the shared native dialog below. -->
     <!-- WAGES -->
       <section class="admin-section wage-section" aria-labelledby="wage-section-title">
         <h2 class="admin-heading">
@@ -134,6 +137,7 @@
         </div>
       </section>
     </main>
+        <!-- One dialog serves both record types; JavaScript toggles the relevant fieldset and restores focus to its trigger. -->
     <dialog class="admin-edit-dialog" id="people-edit-dialog" aria-labelledby="people-edit-title" aria-describedby="people-edit-help people-edit-error">
       <form class="admin-edit-form" id="people-edit-form" novalidate>
         <div class="admin-edit-heading">

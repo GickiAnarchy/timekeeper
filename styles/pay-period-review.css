@@ -1,11 +1,14 @@
+/* Reuse application-wide color tokens, typography, controls, and elevation primitives. */
 @import url('./ui.css');
 
+/* Constrain the page while preserving readable outer spacing. */
 .review-page {
   max-width: 1440px;
   margin: 0 auto;
   padding: 28px;
 }
 
+/* Header and badge establish the review purpose before data appears. */
 .review-heading {
   position: relative;
   margin-bottom: 24px;
@@ -39,6 +42,7 @@
   font-weight: 700;
 }
 
+/* Shared surface treatment groups filters and review summaries. */
 .review-panel {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -53,6 +57,7 @@
   margin: 0 0 12px;
 }
 
+/* Filter controls wrap together while keeping actions aligned to the field bottoms. */
 .review-filters {
   display: flex;
   flex-wrap: wrap;
@@ -124,6 +129,7 @@
   outline-offset: 2px;
 }
 
+/* High-level totals are the first scan of a completed review. */
 .review-metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -160,6 +166,7 @@
   line-height: 1.5;
 }
 
+/* Supporting and status copy is intentionally quieter than totals and warnings. */
 .review-explainer,
 .review-footnote,
 #review-status {
@@ -172,6 +179,7 @@
   padding: 8px 0;
 }
 
+/* Errors and warnings share callout geometry but retain distinct semantic colors. */
 .review-error,
 .review-warning {
   padding: 14px 16px;
@@ -190,6 +198,7 @@
   color: var(--amber);
 }
 
+/* Tables can scroll at intermediate widths; mobile replaces them with disclosure cards. */
 .review-table-wrap {
   overflow-x: auto;
 }
@@ -230,6 +239,7 @@
   padding: 26px 12px;
 }
 
+/* Green marks invoice-ready data; amber highlights missing or incomplete links. */
 .review-ready {
   color: var(--green-deep);
   font-weight: 700;
@@ -239,10 +249,12 @@
   color: var(--amber);
 }
 
+/* Mobile row cards exist in parallel markup and are hidden until the responsive breakpoint. */
 .review-mobile-list {
   display: none;
 }
 
+/* Captions remain available to screen readers while leaving visual layout uncluttered. */
 .sr-only {
   position: absolute;
   width: 1px;
@@ -255,16 +267,19 @@
   border: 0;
 }
 
+/* The script uses the standard hidden attribute to gate results and feedback regions. */
 [hidden] {
   display: none !important;
 }
 
+/* Tablet breakpoint reduces the metric grid before the full mobile treatment. */
 @media (max-width: 1000px) {
   .review-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
+/* Mobile breakpoint swaps wide tables for expandable cards. */
 @media (max-width: 760px) {
   .review-table-wrap {
     display: none;
@@ -351,6 +366,7 @@
   }
 }
 
+/* Small phones receive tighter spacing and full-width primary actions. */
 @media (max-width: 560px) {
   .review-page {
     padding: 18px 12px;

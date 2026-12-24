@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Theme definitions consumed by the manifest's application and activity. -->
 <resources>
 
     <!-- Base application theme. -->
@@ -9,6 +10,10 @@
         <item name="colorAccent">@color/colorAccent</item>
     </style>
 
+    <!--
+        Variant for screens that should let the WebView occupy the window
+        without an Android action bar or title; retained for native theme use.
+    -->
     <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
@@ -16,6 +21,11 @@
     </style>
 
 
+    <!--
+        Startup theme selected by MainActivity in the manifest. The splash
+        drawable is shown while the activity and Capacitor bridge initialize;
+        the bridge then transitions to the normal app content.
+    -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
     </style>

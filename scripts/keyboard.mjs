@@ -1,3 +1,6 @@
+/* Keyboard/focus infrastructure is shared by pages loaded in the workspace.
+   Weak collections keep per-document/dialog state without preventing removed
+   DOM objects from being garbage-collected. */
 const registeredDocuments = new WeakSet();
 const FOCUSABLE_TAGS = new Set([
   'BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'IFRAME', 'OBJECT', 'EMBED', 'SUMMARY', 'AUDIO', 'VIDEO'
@@ -12,11 +15,16 @@ const DIALOG_VIEWPORT_PROPERTIES = [
 ];
 const VIEWPORT_GUTTER = 8;
 
+/* Attribute helper tolerant of lightweight DOM test doubles. It supports both
+   real Element.hasAttribute and objects exposing only getAttribute. */
 function hasAttribute(target, name) {
   if (typeof target?.hasAttribute === 'function') return target.hasAttribute(name);
   return typeof target?.getAttribute === 'function' && target.getAttribute(name) != null;
 }
 
+/* Decide whether a target can receive meaningful keyboard focus. This predicate
+   is used by focus listeners to ignore disabled/hidden controls while retaining
+   links, native controls, editable content, and explicit tabindex elements. */
 export function isFocusableElement(target) {
   if (!target || target.disabled || target.hidden || target.inert || target.isConnected === false) return false;
   const tagName = String(target.tagName || '').toUpperCase();
@@ -27,6 +35,9 @@ export function isFocusableElement(target) {
   return hasAttribute(target, 'tabindex') || Number(target.tabIndex) >= 0;
 }
 
+/* Identify controls whose focus is expected to summon an on-screen keyboard.
+   This deliberately excludes buttons and other non-text input types so viewport
+   resizing is attributed to text entry rather than ordinary focus movement. */
 function isKeyboardInput(target) {
   if (!target || target.disabled || target.readOnly) return false;
   const tagName = String(target.tagName || '').toUpperCase();
@@ -35,6 +46,8 @@ function isKeyboardInput(target) {
   return !NON_TEXT_INPUT_TYPES.has(String(target.type || 'text').toLowerCase());
 }
 
+/* Walk from a focused target to its nearest open dialog. A closed dialog is not
+   constrained because it should not participate in the visible viewport. */
 function findOpenDialog(target) {
   for (let element = target; element; element = element.parentElement) {
     if (String(element.tagName || '').toUpperCase() === 'DIALOG') {
@@ -44,6 +57,8 @@ function findOpenDialog(target) {
   return null;
 }
 
+/* Restore every inline viewport property saved before temporary keyboard
+   constraints were applied, then discard the saved snapshot for this dialog. */
 function resetDialogViewport(dialog) {
   if (!dialog?.style) return;
   const original = constrainedDialogs.get(dialog);
@@ -55,6 +70,9 @@ function resetDialogViewport(dialog) {
   constrainedDialogs.delete(dialog);
 }
 
+/* Temporarily fit an open dialog between the visual viewport's top and bottom.
+   The first call snapshots existing inline styles; later calls update geometry.
+   A close listener removes the temporary styles when the dialog closes. */
 function constrainDialogToViewport(dialog, layoutHeight, visibleTop, visibleBottom) {
   if (!dialog?.style) return;
   let original = constrainedDialogs.get(dialog);
@@ -80,6 +98,9 @@ function constrainDialogToViewport(dialog, layoutHeight, visibleTop, visibleBott
   }
 }
 
+/* Install one set of focus/viewport listeners for a document. Focus changes
+   trigger reveal and dialog sizing; resize, visualViewport, and virtual-keyboard
+   events repeat those calculations after mobile browser chrome settles. */
 export function enableAutoScrollOnFocus(doc = globalThis.document) {
   if (!doc || typeof doc.addEventListener !== 'function' || registeredDocuments.has(doc)) return;
   registeredDocuments.add(doc);
@@ -87,6 +108,10 @@ export function enableAutoScrollOnFocus(doc = globalThis.document) {
   let focusedControl = null;
   let constrainedDialog = null;
 
+  /* Normalize layout and visual viewport measurements, including mobile browser
+     offsets and the Virtual Keyboard API when available. Returning bounded
+     edges lets the caller compare element rectangles without browser-specific
+     branches. */
   function viewportMetrics() {
     const documentHeight = Number(doc.documentElement?.clientHeight);
     const windowHeight = Number(view?.innerHeight);
@@ -117,6 +142,9 @@ export function enableAutoScrollOnFocus(doc = globalThis.document) {
     return Math.max(metrics.layoutHeight, metrics.visibleHeight);
   })();
 
+  /* Scroll the focused control into the currently visible rectangle only when
+     it is actually outside that rectangle. This avoids disruptive scrolling for
+     already-visible fields and works for both axes where metrics are available. */
   function revealIfNeeded(target = focusedControl) {
     if (!isFocusableElement(target) || doc.activeElement !== target) return;
     const metrics = viewportMetrics();
@@ -133,6 +161,9 @@ export function enableAutoScrollOnFocus(doc = globalThis.document) {
     }
   }
 
+  /* Detect a keyboard-induced viewport reduction and constrain the focused
+     control's open dialog accordingly. Baseline height is refreshed when focus
+     is not in a text input, so ordinary resizes do not look like keyboards. */
   function syncDialogViewport(target = focusedControl) {
     const metrics = viewportMetrics();
     const keyboardControlFocused = Boolean(target && isKeyboardInput(target) && doc.activeElement === target);
@@ -155,17 +186,24 @@ export function enableAutoScrollOnFocus(doc = globalThis.document) {
     }
   }
 
+  /* Defer the visibility check to the next animation frame when possible. The
+     delay allows focus styles and mobile viewport geometry to be applied first. */
   function scheduleReveal(target = focusedControl) {
     if (!target) return;
     const requestFrame = view?.requestAnimationFrame?.bind(view) || (callback => setTimeout(callback, 0));
     requestFrame(() => revealIfNeeded(target));
   }
 
+  /* Common handler for all viewport signals: first recompute dialog bounds,
+     then schedule a focused-control visibility check. */
   function handleViewportChange() {
     syncDialogViewport();
     scheduleReveal();
   }
 
+  /* Capture focus entering any descendant so dynamically created controls are
+     covered. Text controls receive several delayed checks because virtual
+     keyboards often resize the viewport after focusin dispatches. */
   doc.addEventListener('focusin', event => {
     if (!isFocusableElement(event.target)) return;
     focusedControl = event.target;
@@ -180,6 +218,8 @@ export function enableAutoScrollOnFocus(doc = globalThis.document) {
     }
   }, true);
 
+  /* Re-evaluate after focus leaves: the next active element is available only
+     after the browser completes the focus transition. */
   doc.addEventListener('focusout', () => {
     const requestFrame = view?.requestAnimationFrame?.bind(view) || (callback => setTimeout(callback, 0));
     requestFrame(() => {

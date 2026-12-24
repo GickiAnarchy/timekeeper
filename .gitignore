@@ -1,5 +1,8 @@
+# Workspace-specific editor/project metadata.
 timekeeper.code-workspace
+# Local font assets are not part of the tracked application source.
 fonts/
+# Temporary files created at the repository root.
 /tmp
 
 # wrangler files

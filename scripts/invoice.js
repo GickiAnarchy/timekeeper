@@ -1,11 +1,13 @@
 // A version on this controller's HTML URL does not version its imports. Keep
 // restored invoice APIs cache-safe too, so old and new modules cannot be mixed.
+/* The invoice controller coordinates UI state, delegates business rules to model/domain modules, and persists changes through store methods. */
 import {
   store,
   populateCustomerDropdowns,
   Invoice
-} from './models.js?v=runtime-repair-5';
+} from './models.js?v=runtime-repair-6';
 import {
+  getCustomerById,
   invoiceShiftIds as getInvoiceShiftIds,
   makeShiftInvoiceLine,
   shiftInvoiceLineStatus,
@@ -13,12 +15,14 @@ import {
   groupInvoiceItemsByType,
   invoiceItemSignedValue,
   persistInvoicePaidStatus
-} from './domain.mjs?v=runtime-repair-5';
+} from './domain.mjs?v=runtime-repair-6';
 import { initializeTableSorting, sortTableRows } from './table-sort.mjs';
 
 
+/* DOM wiring starts after markup exists; the initial load hydrates related collections before renderers run. */
 document.addEventListener('DOMContentLoaded', async () => {
-  await store.init();
+  // Load related records together so labor rendering can resolve employees and shifts without another read.
+  await store.loadPageData({ employees: true, customers: true, shifts: true, invoices: true });
 
   const custSelect = document.getElementById('cust-select');
   const invList = document.getElementById('inv-select');
@@ -36,6 +40,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const saveShiftLinksBtn = document.getElementById('save-shift-links-btn');
   const invoiceTable = document.getElementById('inv-table');
 
+  // Abort safely when a required control is absent rather than dereferencing a partial document.
   if (!custSelect || !invList || !addItemBtn || !editItemBtn || !removeItemBtn ||
       !addInvBtn || !deleteInvBtn || !invoiceBody || !invoiceDateInput || !openDiv ||
       !shiftLinkList || !shiftLinkError || !saveShiftLinksBtn) return;
@@ -43,6 +48,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   let selectedItemIndex = null;
   let invoiceSort = null;
 
+  // The shared sorter owns comparisons; this callback preserves the chosen sort across rerenders.
   initializeTableSorting(invoiceTable, {
     onSort: sort => {
       invoiceSort = sort;
@@ -65,6 +71,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderInvoiceList(invoice.id);
   });
   saveShiftLinksBtn.addEventListener('click', saveShiftLinks);
+  // Date edits update memory first and restore both model and input when persistence fails.
   invoiceDateInput.addEventListener('change', async () => {
     const invoice = getSelectedInvoice();
     if (!invoice) return;
@@ -81,18 +88,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
+  // Create from the selected customer, persist, add to local state, then select the new invoice.
   addInvBtn.addEventListener('click', async () => {
     const custId = custSelect.value;
-    let customer = null;
-
-    if (store.customers instanceof Map) {
-      customer = store.customers.get(custId) || store.customers.get(Number(custId));
-    } else if (typeof store.customers === 'object' && store.customers !== null) {
-      customer = store.customers[custId];
-    } else if (Array.isArray(store.customers)) {
-      customer = store.customers.find(c => String(c.id) === String(custId));
-    }
-
+    const customer = getCustomerById(store.customers, custId);
     if (!customer) return;
 
     const newInvoice = new Invoice(customer);
@@ -103,6 +102,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderInvoiceList(newInvoice.id);
   });
 
+  // Confirm destructive deletion, then rebuild navigation and clear row selection.
   deleteInvBtn.addEventListener('click', async () => {
     const invoice = getSelectedInvoice();
     if (!invoice) return;
@@ -145,11 +145,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   
   renderInvoiceList();
 
+  // Resolve the select value against store so all handlers share one current invoice object.
   function getSelectedInvoice() {
     if (!Array.isArray(store.invoices)) return null;
     return store.invoices.find(invoice => String(invoice.id) === String(invList.value)) || null;
   }
 
+  // Reorder rendered group rows from their sort data attributes, or restore original order.
   function sortInvoiceRows() {
     const rows = [...invoiceBody.querySelectorAll('tr[data-invoice-row]')];
     const sortedRows = invoiceSort
@@ -161,16 +163,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     sortedRows.forEach(row => invoiceBody.appendChild(row));
   }
 
+  // Shorten generated IDs only for labels; persistence and data attributes keep the full ID.
   function shortInvoiceId(id) {
     return String(id).slice(-6);
   }
 
+  // Normalize numeric display, including negative payment deductions.
   function formatCurrency(value) {
     const amount = Number(value);
     if (!Number.isFinite(amount)) return '$0.00';
     return amount < 0 ? `-$${Math.abs(amount).toFixed(2)}` : `$${amount.toFixed(2)}`;
   }
 
+  // Validate storage-format dates and impossible calendar values before localizing them.
   function formatInvoiceDate(date) {
     if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return 'Date not set';
     const [year, month, day] = date.split('-').map(Number);
@@ -179,6 +184,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     return parsed.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
   }
 
+  // Use textContent for persisted names and labels instead of interpolating HTML.
   function makeElement(tag, className = '', text = undefined) {
     const element = document.createElement(tag);
     if (className) element.className = className;
@@ -186,6 +192,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     return element;
   }
 
+  // Build unpaid-invoice navigation; delegated button handling selects its customer and invoice.
   function renderOpenInvoices() {
     openDiv.replaceChildren();
     const openInvoices = (store.invoices || []).filter(invoice => !invoice.isPaid);
@@ -217,14 +224,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     openDiv.appendChild(list);
   }
 
+  // Centralize legacy/normalized shift-ID extraction in the domain helper.
   function invoiceShiftIds(invoice) {
     return getInvoiceShiftIds(invoice);
   }
 
+  // Prevent double billing while allowing the current invoice to retain its own link.
   function shiftIsLinkedElsewhere(shiftId, invoiceId) {
     return shiftIsAttachedElsewhere(store.invoices, shiftId, invoiceId);
   }
 
+  // Enable saving only when checked controls differ from persisted links and the invoice is editable.
   function updateShiftLinkSaveState(invoice) {
     const currentIds = invoiceShiftIds(invoice);
     const selectedIds = new Set([...shiftLinkList.querySelectorAll('input[data-shift-id]:checked')].map(input => input.dataset.shiftId));
@@ -232,6 +242,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     saveShiftLinksBtn.disabled = !invoice || invoice.isPaid || !changed;
   }
 
+/* Render completed, customer-matching shifts; retain missing existing links so refresh cannot silently drop them. */
   function renderShiftLinks(invoice) {
     shiftLinkList.replaceChildren();
     shiftLinkError.textContent = '';
@@ -303,6 +314,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     updateShiftLinkSaveState(invoice);
   }
 
+/* Revalidate additions at save time, snapshot hours/rates into labor lines, and restore arrays if persistence fails. */
   async function saveShiftLinks() {
     const invoice = getSelectedInvoice();
     if (!invoice || invoice.isPaid) return;
@@ -365,6 +377,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  // Rebuild customer-scoped options; this refresh path is used after create, save, delete, and date edits.
   function renderInvoiceList(preferredInvoiceId = null) {
     const customerId = custSelect.value;
     const customerInvoices = (store.invoices || []).filter(
@@ -394,12 +407,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderOpenInvoices();
   }
 
+  // Clear row selection before rendering a newly selected invoice.
   function renderSelectedInvoice() {
     selectedItemIndex = null;
     populateInvoiceDetails(getSelectedInvoice());
     renderOpenInvoices();
   }
 
+  // Event delegation handles dynamic rows; only ordinary lines receive an editable item index.
   function selectItemRow(event) {
     const row = event.target.closest('tr[data-item-index]');
     if (!row) return;
@@ -412,6 +427,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     updateItemActionButtons();
   }
 
+  // Edit/remove apply only to non-labor lines; linked labor is controlled by shift attachment.
   function updateItemActionButtons() {
     const selectedItem = getSelectedInvoice()?.items?.[selectedItemIndex];
     const hasSelectedItem = Boolean(selectedItem && !selectedItem.shiftId);
@@ -419,6 +435,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     removeItemBtn.disabled = !hasSelectedItem;
   }
 
+/* Persist only isPaid so historical line snapshots and rates cannot be overwritten by a full invoice save. */
   async function changePaidStatus(invoice, isPaid, button) {
     const errorMessage = button.closest('td')?.querySelector('[data-paid-status-error]');
     const originalLabel = button.textContent;
@@ -442,6 +459,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderInvoiceList(invoice.id);
   }
 
+  // Replace the footer action from current state; its button delegates persistence to changePaidStatus.
   function renderPaidStatus(invoice, invTable) {
     if (!paidLabel) return;
     paidLabel.replaceChildren();
@@ -465,6 +483,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     paidLabel.appendChild(cell);
   }
 
+/* Render date, totals, paid state, grouped lines, and shift controls; domain grouping preserves expandable labor detail. */
   function populateInvoiceDetails(invoice) {
       renderShiftLinks(invoice);
       try {
@@ -580,6 +599,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+/* Reuse the dialog for add/edit; submit validates, persists, and rolls back the mutation on failure. */
   function openItemModal(invoice, itemIndex = null) {
     const modal = document.getElementById('item-modal');
     const nameInput = document.getElementById('name-input');

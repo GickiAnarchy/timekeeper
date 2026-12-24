@@ -1,10 +1,13 @@
+<!-- People administration page: markup supplies the IDs that data.js uses for loading, rendering, validation, and event wiring. -->
 <!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
+    <!-- data.css owns this page's people-list, form, disclosure, and responsive layout rules. -->
     <link rel="stylesheet" href="../styles/data.css?v=people-admin-20261031"/>
     <script type="module" src="../scripts/keyboard.mjs" defer></script>
+    <!-- data.js loads the scoped employee/customer data and handles add/delete interactions. -->
     <script type="module" src="../scripts/data.js?v=people-admin-20261031" defer></script>
     <title>Mosher Lawns</title>
   </head>
@@ -16,6 +19,7 @@
     <main class="main-container">
       <p class="people-admin-note">To edit employee or customer details, open Admin Settings from the Settings page with the approved owner account. Adding and deleting records stays here.</p>
       <!-- Employees Section -->
+      <!-- Employee list is initially a server-independent empty state; data.js replaces it after Firestore load. -->
       <details class="management-section" id="employees-section" closed>
         <summary>Employees</summary>
         <div class="section-content">
@@ -25,6 +29,7 @@
             </ol>
           </div>
 
+          <!-- The form controls provide the values data.js trims and validates before store.addEmployee. -->
           <details class="form-container add-form-disclosure">
             <summary>Add Employee</summary>
             <form class="add-form" id="add-emp-form">
@@ -46,6 +51,7 @@
       </details>
 
       <!-- Customers Section -->
+      <!-- Customer rows show identity and optional notes; the form also accepts an optional billing rate. -->
       <details class="management-section" id="customers-section" closed>
         <summary>Customers</summary>
         <div class="section-content">
@@ -71,6 +77,7 @@
                 <input type="number" id="cust-billing-rate" name="cust-billing-rate" min="0" step="0.01" inputmode="decimal" placeholder="Not set">
                 <small>Used to calculate labor lines from attached work shifts.</small>
               </div>
+              <!-- Notes are optional free text and are rendered safely by data.js with textContent. -->
               <div class="form-group">
                 <label for="cust-note">Note:</label>
                 <textarea id="cust-note" name="cust-note" cols="15" rows="4"></textarea>

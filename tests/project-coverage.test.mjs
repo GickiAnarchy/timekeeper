@@ -4,14 +4,21 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// All checks read source artifacts from the repository root so this suite validates
+// the files that are shipped, not a copied fixture or the test runner's cwd.
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+// Embedded pages are discovered rather than hard-coded: adding a new HTML page
+// automatically subjects it to the shared accessibility/runtime contract.
 const htmlDirectory = join(projectRoot, 'html');
 const embeddedPages = readdirSync(htmlDirectory)
   .filter(file => file.endsWith('.html'))
   .sort();
 
+// Centralize UTF-8 source loading. Callers pass repository-relative path segments;
+// the helper has no side effects beyond reading the current working tree.
 const readProjectFile = (...parts) => readFileSync(join(projectRoot, ...parts), 'utf8');
 
+// Page-discovery contract: every embedded document must load the shared keyboard helper so focus/viewport behavior is consistent.
 test('every embedded project page loads the shared keyboard-visibility helper', () => {
   assert.ok(embeddedPages.length > 0, 'expected embedded HTML pages');
   for (const file of embeddedPages) {
@@ -20,6 +27,7 @@ test('every embedded project page loads the shared keyboard-visibility helper', 
   }
 });
 
+// Shell wiring contract: the outer page must observe iframe focus and visual viewport changes used by mobile keyboard handling.
 test('the parent shell monitors keyboard focus and viewport changes in its active iframe', () => {
   const script = readProjectFile('scripts', 'index.js');
   assert.match(script, /mainIframe\?\.contentDocument\?\.activeElement/);
@@ -27,6 +35,7 @@ test('the parent shell monitors keyboard focus and viewport changes in its activ
   assert.match(script, /visualViewport\?\.addEventListener\('resize'/);
 });
 
+// Navigation and footer contract: privileged settings stay reachable from Settings while the public shell keeps its intended download/footer layout.
 test('Admin Settings is linked from Settings, not the footer, and the Android download link remains centered', () => {
   const markup = readProjectFile('index.html');
   const settingsMarkup = readProjectFile('html', 'settings.html');
@@ -43,6 +52,7 @@ test('Admin Settings is linked from Settings, not the footer, and the Android do
   assert.match(stylesheet, /\.site-footer-app-link\s*\{[^}]*justify-self:\s*center;[^}]*\}/);
 });
 
+// Accessibility contract: sortable table headers need semantic column scope, declared type, and an operable visible control.
 test('every native data table has accessible sortable controls for each sortable column', () => {
   const tablePages = ['invoice.html', 'payledger.html'];
   for (const file of tablePages) {
@@ -63,6 +73,7 @@ test('every native data table has accessible sortable controls for each sortable
   }
 });
 
+// Invoice rendering contract: labor is grouped for readable totals but retains expandable shift detail and rate-driven repricing.
 test('invoice labor rows group by employee but retain expandable shift details and reprice paid invoices', () => {
   const invoiceMarkup = readProjectFile('html', 'invoice.html');
   const invoiceScript = readProjectFile('scripts', 'invoice.js');
@@ -79,6 +90,7 @@ test('invoice labor rows group by employee but retain expandable shift details a
   assert.doesNotMatch(rateUpdate, /invoice\.isPaid/);
 });
 
+// Ledger summary contract: desktop and mobile views expose the same balance and total-hours information.
 test('employee ledger footer includes a separate total-hours summary after the balance', () => {
   const markup = readProjectFile('html', 'payledger.html');
   const script = readProjectFile('scripts', 'ledger.js');
@@ -92,6 +104,7 @@ test('employee ledger footer includes a separate total-hours summary after the b
   assert.match(script, /mobileHours\.textContent = `\$\{totalHours\.toFixed\(2\)\} h`/);
 });
 
+// Ledger-entry workflow contract: a completed shift can be persisted and immediately offered for adjustment.
 test('employee ledger can add completed shifts and offer adjustments to the new entry', () => {
   const markup = readProjectFile('html', 'payledger.html');
   const script = readProjectFile('scripts', 'ledger.js');
@@ -106,6 +119,81 @@ test('employee ledger can add completed shifts and offer adjustments to the new 
   assert.match(domain, /sourceShiftId: String\(shiftId\)/);
 });
 
+// Export/edit contract: ledger statements support the printable PDF path and preserve adjustment semantics during edits.
+test('employee ledger offers a printable PDF statement and preserves adjustment type in edits', () => {
+  const markup = readProjectFile('html', 'payledger.html');
+  const script = readProjectFile('scripts', 'ledger.js');
+  const domain = readProjectFile('scripts', 'domain.mjs');
+  assert.match(markup, /option value="pdf">PDF statement/);
+  assert.match(markup, /id="edit-ledger-type"[\s\S]*?option value="adjustment">Adjustment/);
+  assert.match(script, /openLedgerPrintWindow\(exportData\)/);
+  assert.match(script, /thead \{ display: table-header-group; \}/);
+  assert.match(script, /counter\(page\)/);
+  assert.match(domain, /type === 'advance' \|\| type === 'adjustment'/);
+});
+
+// Native PDF contract: AppMint saves directly to Downloads and exposes a failure path instead of opening a print popup.
+test('employee ledger saves AppMint PDFs directly to Downloads without opening a print popup', () => {
+  const script = readProjectFile('scripts', 'ledger.js');
+  assert.match(script, /window\.AppMint\?\.pdf\?\.fromHtml/);
+  assert.match(script, /saveLedgerPdfWithAppMint\(exportData, fileName, window\.AppMint\)/);
+  assert.match(script, /const options = \{ fileName, pageSize: 'Letter', save: 'downloads' \}/);
+  assert.match(script, /if \(data\.archiveHistory\) options\.landscape = true/);
+  assert.match(script, /ledgerDownloadFilename\(owner, 'pdf'\)/);
+  assert.match(script, /PDF save failed:/);
+});
+
+// Shift validation contract: equal timestamps are reserved for non-work records while work records remain strictly ordered.
+test('shift edits allow equal times only for non-work records and retain strict work validation', () => {
+  const model = readProjectFile('scripts', 'models.js');
+  const domain = readProjectFile('scripts', 'domain.mjs');
+  const shiftScript = readProjectFile('scripts', 'shifts.js');
+  const updateShift = model.slice(model.indexOf('async updateShift('), model.indexOf('async markShiftPlannedJobsPrompted'));
+
+  assert.match(updateShift, /normalizeShiftRecord\(/);
+  assert.match(updateShift, /isNotWork/);
+  assert.match(domain, /if \(end\.getTime\(\) < start\.getTime\(\) \|\| \(!isNotWork && end\.getTime\(\) === start\.getTime\(\)\)\)/);
+  assert.match(shiftScript, /!start \|\| !end \|\| Number\.isNaN\(start\.getTime\(\)\)/);
+});
+
+// Persistence contract: save, import, export, backup preview, and restore share normalization and retain non-work metadata.
+test('shift persistence, imports, and backups share strict validation and retain non-work flags', () => {
+  const model = readProjectFile('scripts', 'models.js');
+  const saveShift = model.slice(model.indexOf('async saveShift('), model.indexOf('async saveShifts('));
+  const saveShifts = model.slice(model.indexOf('async saveShifts('), model.indexOf('async deleteShift('));
+  const shiftExport = model.slice(model.indexOf('exportShiftData('), model.indexOf('async importShiftData('));
+  const shiftImport = model.slice(model.indexOf('async importShiftData('), model.indexOf('exportFullBackup('));
+  const backupExport = model.slice(model.indexOf('exportFullBackup('), model.indexOf('previewFullBackup('));
+  const backupPreview = model.slice(model.indexOf('previewFullBackup('), model.indexOf('async restoreFullBackup('));
+  const backupRestore = model.slice(model.indexOf('async restoreFullBackup('), model.indexOf('// PLANNED JOBS'));
+
+  assert.match(saveShift, /normalizeShiftRecord\(shift, \{ allowOpen: true \}\)/);
+  assert.match(saveShifts, /normalizeShiftRecords\(shifts, \{ allowOpen: true \}\)/);
+  assert.match(shiftImport, /normalizeShiftRecords\(parsed,[\s\S]*?employeeIds:[\s\S]*?for \(const \{ id, \.\.\.data \} of normalizedShifts\)/);
+  assert.match(shiftExport, /isNotWork: Boolean\(s\.isNotWork\)/);
+  assert.match(backupExport, /isNotWork: Boolean\(shift\.isNotWork\)/);
+  assert.match(backupPreview, /normalizeShiftRecords\(backup\.data\.shifts,[\s\S]*?employeeIds:[\s\S]*?customerIds:/);
+  assert.match(backupRestore, /const normalizedShiftRecords = normalizeShiftRecords/);
+  assert.match(backupRestore, /key === 'shifts' \? normalizedShiftRecords : backup\.data\[key\]/);
+});
+
+// Atomic mutation contract: deletion and index repair must commit together before local state changes.
+test('ledger deletion and reindexing share one guarded Firestore batch before local mutation', () => {
+  const model = readProjectFile('scripts', 'models.js');
+  const deletion = model.slice(model.indexOf('async deleteLedgerEntry('), model.indexOf('// INVOICE --'));
+  const commitPosition = deletion.indexOf('await commitBatch(batch');
+  const localMutationPosition = deletion.indexOf('this.ledger.deleteEntry(entryId)');
+
+  assert.match(deletion, /planLedgerEntryDeletion\(this\.ledger\.entries, entryId\)/);
+  assert.match(deletion, /affectedEntries\.length \+ 1 > 500/);
+  assert.match(deletion, /batch\.delete\(doc\(db, "ledgerRows", entryId\)\)/);
+  assert.match(deletion, /batch\.update\(ref, \{ index \}\)/);
+  assert.equal((deletion.match(/await commitBatch\(batch/g) || []).length, 1);
+  assert.ok(commitPosition >= 0 && localMutationPosition > commitPosition, 'local state should change only after the atomic Firestore commit');
+  assert.doesNotMatch(deletion, /await deleteDoc/);
+});
+
+// Archive contract: settled ledgers remain browsable and represented in both durable rows and backup data.
 test('settled employee ledgers are archived and browsable without losing backup coverage', () => {
   const shell = readProjectFile('index.html');
   const archiveMarkup = readProjectFile('html', 'ledger-archive.html');
@@ -116,7 +204,15 @@ test('settled employee ledgers are archived and browsable without losing backup 
 
   assert.match(shell, /data-page="html\/ledger-archive\.html" data-title="Ledger archive"/);
   assert.match(archiveMarkup, /id="archive-employee-filter"/);
+  assert.match(archiveMarkup, /id="archive-download-format"/);
+  assert.match(archiveMarkup, /id="download-all-archives"[^>]*>Download entire history/);
   assert.match(archiveScript, /store\.ledgerArchiveRows/);
+  assert.match(archiveScript, /buildArchiveExportData/);
+  assert.match(archiveScript, /data-archive-download/);
+  assert.match(archiveScript, /createLedgerCsvBlob\(formatLedgerCsv\(exportData\)\)/);
+  assert.match(archiveScript, /createLedgerWorkbookBlob\(exportData\)/);
+  assert.match(archiveScript, /saveLedgerPdfWithAppMint\(exportData, fileName, window\.AppMint\)/);
+  assert.match(archiveScript, /openLedgerPrintWindow\(exportData\)/);
   assert.match(domain, /export function ledgerBalanceCents/);
   assert.match(model, /async archiveSettledLedger\(employeeId\)/);
   assert.match(model, /ledgerArchives/);
@@ -126,6 +222,7 @@ test('settled employee ledgers are archived and browsable without losing backup 
   assert.match(settings, /archived ledger history/);
 });
 
+// Authentication/UI contract: the default shell is usable without login while approved admin affordances remain narrowly gated.
 test('the workspace opens to Home with no login UI and shows an active-admin badge only for the approved owner', () => {
   const markup = readProjectFile('index.html');
   const sharedAdminScript = readProjectFile('scripts', 'admin.js');
@@ -135,7 +232,7 @@ test('the workspace opens to Home with no login UI and shows an active-admin bad
   assert.match(markup, /<iframe[^>]*src="html\/home\.html"/);
   assert.doesNotMatch(markup, /sign.?in|sign.?out|password|guest-access-badge|owner-access-badge/i);
   assert.match(markup, /id="admin-access-badge"[^>]*hidden>Admin privileges/);
-  assert.match(markup, /scripts\/admin\.js\?v=runtime-repair-4/);
+  assert.match(markup, /scripts\/admin\.js\?v=admin-auth-persistence-1/);
   assert.match(sharedAdminScript, /prepareDailyQuotesAdminSignIn\(\)/);
   assert.match(sharedAdminScript, /observeDailyQuotesAdminSession/);
   assert.match(sharedAdminScript, /isDailyQuotesAdmin\(user\)/);
@@ -146,11 +243,12 @@ test('the workspace opens to Home with no login UI and shows an active-admin bad
     const page = readProjectFile('html', file);
     assert.doesNotMatch(page, /data-owner-only|data-owner=/i, `${file} should not use legacy owner markers`);
     if (/data-admin-only/.test(page)) {
-      assert.match(page, /scripts\/admin\.js\?v=runtime-repair-4/, `${file} should load the shared admin controller`);
+      assert.match(page, /scripts\/admin\.js\?v=admin-auth-persistence-1/, `${file} should load the shared admin controller`);
     }
   }
 });
 
+// Data-layer contract: the model writes canonical Firestore collections directly, with no obsolete request/projection indirection.
 test('the app writes directly to its canonical Firestore collections without request or projection layers', () => {
   const model = readProjectFile('scripts', 'models.js');
   assert.match(model, /collection\(db, "employees"\)/);
@@ -160,21 +258,52 @@ test('the app writes directly to its canonical Firestore collections without req
   assert.match(model, /collection\(db, "payments"\)/);
   assert.match(model, /collection\(db, "ledgerRows"\)/);
   assert.match(model, /collection\(db, "planned"\)/);
-  assert.match(model, /setDoc\(doc\(db, "shifts", shift\.id\)/);
+  assert.match(model, /setDoc\(doc\(db, "shifts", id\), data\)/);
   assert.doesNotMatch(model, /publicEmployees|publicCustomers|publicShifts|changeRequests|getCurrentOwner|requireRecentOwnerReauthentication/);
 });
 
-test('the no-login clock screen retains multi-employee selection and clock actions', () => {
+// Clock workflow contract: a touch-friendly multi-employee picker feeds the store's batch shift persistence API.
+test('the no-login clock screen offers an accessible touch-friendly multi-employee checklist', () => {
   const clockMarkup = readProjectFile('html', 'clock.html');
   const clockScript = readProjectFile('scripts', 'clock.js');
+  const clockStyles = readProjectFile('styles', 'clock.css');
   const model = readProjectFile('scripts', 'models.js');
-  assert.match(clockMarkup, /<select id="emp-select" multiple/);
+  const picker = readProjectFile('scripts', 'employee-picker.mjs');
+  assert.match(clockMarkup, /<details class="employee-picker" id="employee-picker">[\s\S]*?<summary[^>]*aria-describedby="employee-picker-help"[^>]*>[\s\S]*?id="employee-selection-count"[^>]*aria-live="polite"[\s\S]*?<fieldset id="employee-options"/);
+  assert.match(clockMarkup, /Choose one or more employees\. Everyone selected will clock in together\./);
+  assert.doesNotMatch(clockMarkup, /<select id="emp-select"/);
+  assert.match(clockScript, /checkbox\.name = 'employeeIds'/);
+  assert.match(clockScript, /employeeSelectionCount\.textContent = employeeSelectionLabel\(checked\.length\)/);
+  assert.match(clockScript, /selectedEmployeeIds\(employeeInputs\)/);
+  assert.match(picker, /input => input\?\.checked \? input\.value : ''/);
+  assert.match(clockStyles, /\.employee-option \{[^}]*min-height: 48px/);
+  assert.match(clockStyles, /\.employee-picker > summary:focus-visible/);
   assert.match(clockMarkup, /id="clock-in-button"/);
   assert.match(clockScript, /saveShifts\(shifts\)/);
   assert.match(model, /async saveShifts\(shifts\)/);
   assert.match(model, /async saveShift\(shift\)/);
 });
 
+// Planned Jobs navigation contract: missing-customer guidance points to People Data while profile editing stays in Admin Settings.
+test('Planned Jobs sends missing-customer setup to People Data and keeps profile editing in Admin Settings', () => {
+  const plannedMarkup = readProjectFile('html', 'planned.html');
+  const plannedScript = readProjectFile('scripts', 'planned.js');
+  const plannedStyles = readProjectFile('styles', 'planned.css');
+  const peopleMarkup = readProjectFile('html', 'basic-data.html');
+  const adminMarkup = readProjectFile('html', 'admin-settings.html');
+
+  assert.match(plannedMarkup, /id="customer-help"/);
+  assert.match(plannedScript, /customerLink\.href = 'basic-data\.html'/);
+  assert.match(plannedScript, /customerLink\.target = 'main-content'/);
+  assert.match(plannedScript, /Profile details remain editable in Admin Settings\./);
+  assert.match(plannedScript, /submitButton\.disabled = !hasCustomers/);
+  assert.match(plannedStyles, /\.customer-management-link/);
+  assert.match(peopleMarkup, /Adding and deleting records stays here/);
+  assert.match(adminMarkup, /Edit employee and customer profiles here/);
+  assert.doesNotMatch(readProjectFile('index.html'), /data-page="html\/basic-data\.html"/);
+});
+
+// Rules-source contract: the checked-in policy keeps reads public, protects ledger surfaces, and preserves other public writes.
 test('Firestore rules keep reads public, restrict ledger writes to the owner, and preserve other public writes', () => {
   const rules = readProjectFile('firestore.rules');
   assert.match(rules, /match \/\{collection\}\/\{document=\*\*\}/);
@@ -191,6 +320,7 @@ test('Firestore rules keep reads public, restrict ledger writes to the owner, an
   assert.doesNotMatch(rules, /match \/\{document=\*\*\}\s*\{\s*allow read, write: if true;/);
 });
 
+// Disclosure contract: secondary add forms and shift tools start collapsed while remaining native and keyboard accessible.
 test('inline add forms and shift-management sections use collapsed native disclosures', () => {
   const people = readProjectFile('html', 'basic-data.html');
   const ledger = readProjectFile('html', 'payledger.html');
@@ -206,6 +336,7 @@ test('inline add forms and shift-management sections use collapsed native disclo
   assert.match(sharedStyles, /summary:focus-visible/);
 });
 
+// Ledger layout contract: add actions precede a compact sortable table without forcing mobile users into horizontal scrolling.
 test('ledger add controls stay collapsed above a compact, readable table', () => {
   const ledger = readProjectFile('html', 'payledger.html');
   const styles = readProjectFile('styles', 'ledger.css');
@@ -226,6 +357,7 @@ test('ledger add controls stay collapsed above a compact, readable table', () =>
   assert.match(styles, /\.edit-ledger-btn, \.delete-btn \{ min-height: 32px/);
 });
 
+// Home contract: the launchpad links to core workflows and derives near-term job and ledger summaries from shared data.
 test('Home is a task-oriented launchpad for shifts, jobs due soon, and ledger work', () => {
   const home = readProjectFile('html', 'home.html');
   const script = readProjectFile('scripts', 'home.js');
@@ -234,7 +366,7 @@ test('Home is a task-oriented launchpad for shifts, jobs due soon, and ledger wo
   assert.match(home, /href="planned\.html" target="main-content"/);
   assert.match(home, /id="ledger-work-list"/);
   assert.match(home, /href="payledger\.html" target="main-content"/);
-  assert.match(script, /await store\.loadLedger\(\)/);
+  assert.match(script, /await store\.loadPageData\(\{[^}]*ledger: true[^}]*planned: true/);
   assert.match(script, /plannedJobUrgency\(job\)\.daysAway/);
   assert.match(script, /daysAway <= 7/);
   assert.match(script, /ledgerBalanceCents\(entries\)/);
@@ -242,6 +374,21 @@ test('Home is a task-oriented launchpad for shifts, jobs due soon, and ledger wo
   assert.match(ledger, /requestedEmployeeId/);
 });
 
+// Home mutation contract: the overview binds its bulk clock-out handler in scope and persists all active shifts through the batch API.
+test('Home Clock Out All binds in render scope and persists active shifts through the store batch API', () => {
+  const script = readProjectFile('scripts', 'home.js');
+  const overviewStart = script.indexOf('function renderOverview()');
+  const overviewEnd = script.indexOf('function renderPlannedJobs()', overviewStart);
+  assert.ok(overviewStart >= 0 && overviewEnd > overviewStart, 'expected a Home overview render function');
+  const overview = script.slice(overviewStart, overviewEnd);
+  assert.match(overview, /clockOutAllBtn\.addEventListener\('click'/);
+  assert.match(overview, /await store\.saveShifts\(activeShifts\)/);
+  assert.doesNotMatch(overview, /shift\.saveShift\(/);
+  assert.match(overview, /previousStates\.forEach/);
+  assert.doesNotMatch(script.slice(overviewEnd), /\bclockOutAllBtn\b/);
+});
+
+// Daily-quote contract: admin CRUD persists the shared list that Home loads and selects for display.
 test('Admin Settings manages the shared daily quote list displayed on Home', () => {
   const adminMarkup = readProjectFile('html', 'admin-settings.html');
   const adminScript = readProjectFile('scripts', 'admin.js');
@@ -261,6 +408,7 @@ test('Admin Settings manages the shared daily quote list displayed on Home', () 
   assert.match(homeScript, /selectDailyQuote\(new Date\(\), dailyQuotes\)/);
 });
 
+// Admin-auth contract: the approved Firebase owner is prompted, persisted safely, and rejected sessions are routed home.
 test('Admin Settings prompts for the approved Firebase owner and routes rejected access to Home', () => {
   const adminMarkup = readProjectFile('html', 'admin-settings.html');
   const adminScript = readProjectFile('scripts', 'admin.js');
@@ -277,7 +425,10 @@ test('Admin Settings prompts for the approved Firebase owner and routes rejected
   assert.match(adminScript, /const currentUser = await authApi\.prepareDailyQuotesAdminSignIn\(\)/);
   assert.match(adminScript, /showAdminContent\(\)/);
   assert.match(authScript, /api\.signInWithEmailAndPassword\(auth, email, password\)/);
-  assert.match(authScript, /api\.setPersistence\(auth, api\.browserLocalPersistence\)/);
+  assert.match(authScript, /setAdminAuthPersistence\(api, auth\)/);
+  assert.match(authScript, /api\.indexedDBLocalPersistence/);
+  assert.match(authScript, /api\.browserSessionPersistence/);
+  assert.match(authScript, /describeAdminAuthError\(error\)/);
   assert.match(authScript, /observeDailyQuotesAdminSession/);
   assert.doesNotMatch(authScript, /inMemoryPersistence/);
   const prepareSession = authScript.match(/export async function prepareDailyQuotesAdminSignIn\(\) \{([^}]*)\}/)?.[1] || '';
@@ -288,6 +439,7 @@ test('Admin Settings prompts for the approved Firebase owner and routes rejected
   assert.doesNotMatch(authScript, /admin-auth\.mjs|admin-controls\.mjs|admin-page-controls\.mjs|admin-section-toggles\.mjs/);
 });
 
+// Authorization UI contract: mutation controls are admin-only, while filters, sorting, and read-only archive tools remain available.
 test('ledger mutation controls are admin-only while read-only ledger tools stay available', () => {
   const ledgerMarkup = readProjectFile('html', 'payledger.html');
   const ledgerScript = readProjectFile('scripts', 'ledger.js');
@@ -307,21 +459,25 @@ test('ledger mutation controls are admin-only while read-only ledger tools stay 
   assert.match(archiveMarkup, /id="archive-employee-filter"/);
 });
 
+// Shift-history layout contract: filters and the add action stay grouped near the top and become full-width on small screens.
 test('Shift History keeps filters and its Add action together near the top', () => {
   const markup = readProjectFile('html', 'viewshifts.html');
   const styles = readProjectFile('styles', 'shifts.css');
-  const toolbarStart = markup.indexOf('<div class="shift-toolbar">');
-  const toolbarEnd = markup.indexOf('</div>\n      <hr>', toolbarStart);
-  assert.ok(toolbarStart >= 0 && toolbarEnd > toolbarStart);
-  const toolbar = markup.slice(toolbarStart, toolbarEnd);
+  const toolbarMatch = markup.match(/<div\b(?=[^>]*\bclass=["'][^"']*\bshift-toolbar\b[^"']*["'])[^>]*>[\s\S]*?<\/div\s*>\s*<hr\b/i);
+  assert.ok(toolbarMatch, 'the toolbar should remain grouped before the shift list');
+  const toolbar = toolbarMatch[0];
   assert.match(toolbar, /id="emp-filter"/);
   assert.match(toolbar, /id="cust-filter"/);
   assert.match(toolbar, /id="paid-filter"/);
   assert.match(toolbar, /id="add-button"/);
-  assert.match(styles, /\.shift-toolbar \{ display: grid/);
-  assert.match(styles, /@media \(max-width: 680px\)[\s\S]*?\.button-div button \{ width: 100%; min-height: 44px/);
+  const toolbarRules = styles.match(/\.shift-toolbar\s*\{([^}]*)\}/)?.[1] || '';
+  assert.match(toolbarRules, /(?:^|;)\s*display\s*:\s*grid\s*(?:;|$)/);
+  const mobileButtonRules = styles.match(/@media\s*\(\s*max-width\s*:\s*680px\s*\)[\s\S]*?\.button-div button\s*\{([^}]*)\}/)?.[1] || '';
+  assert.match(mobileButtonRules, /(?:^|;)\s*width\s*:\s*100%\s*(?:;|$)/);
+  assert.match(mobileButtonRules, /(?:^|;)\s*min-height\s*:\s*44px\s*(?:;|$)/);
 });
 
+// Responsive-record contract: dense tables have expandable mobile-card alternatives across ledger, review, and invoice surfaces.
 test('dense mobile records use expandable cards instead of horizontal scrolling', () => {
   const ledgerMarkup = readProjectFile('html', 'payledger.html');
   const ledgerScript = readProjectFile('scripts', 'ledger.js');

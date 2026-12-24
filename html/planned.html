@@ -1,15 +1,18 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <!-- The page-specific stylesheet layers Planned-job layout on shared UI and calendar styles. -->
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
-    <link rel="stylesheet" href="../styles/planned.css">
+    <link rel="stylesheet" href="../styles/planned.css?v=calendar-view-1">
+    <link rel="stylesheet" href="../styles/calendar-view.css">
     <title>Planned jobs · Mosher Lawns</title>
     <script type="module" src="../scripts/keyboard.mjs" defer></script>
-    <script type="module" src="../scripts/planned.js" defer></script>
+    <script type="module" src="../scripts/planned.js?v=calendar-view-1" defer></script>
   </head>
   <body class="planned-body">
     <main class="planned-page">
+      <!-- Introductory heading and primary action for creating a new schedule item. -->
       <section class="page-intro" aria-labelledby="planned-title">
         <div>
           <p class="eyebrow">FIELD SCHEDULE</p>
@@ -21,6 +24,7 @@
         </button>
       </section>
 
+      <!-- These counters are populated by planned.js from the complete store collection. -->
       <section class="job-summary" aria-label="Job summary">
         <article class="summary-card summary-open">
           <span class="summary-icon" aria-hidden="true">↗</span>
@@ -36,25 +40,55 @@
         </article>
       </section>
 
+      <!-- The controller reveals this live alert only when one or more open jobs are overdue. -->
       <p id="planned-overdue-alert" class="planned-overdue-alert" role="alert" aria-atomic="true" hidden></p>
       <p class="urgency-guide">Dated jobs stand out more within 7 days, 3 days, tomorrow, and today. Overdue jobs need attention. TBD jobs have no due status.</p>
 
+      <!-- Shared controls switch list/calendar presentation and filter the same job dataset. -->
       <section class="schedule-panel" aria-labelledby="schedule-heading">
         <div class="schedule-heading">
           <div>
             <h2 id="schedule-heading">Your schedule</h2>
             <p id="job-count" class="muted-copy">Loading jobs…</p>
           </div>
-          <div class="job-filters" role="group" aria-label="Filter jobs">
-            <button type="button" class="filter-button is-active" data-filter="open" aria-pressed="true">Open</button>
-            <button type="button" class="filter-button" data-filter="completed" aria-pressed="false">Completed</button>
-            <button type="button" class="filter-button" data-filter="all" aria-pressed="false">All jobs</button>
+          <div class="schedule-controls">
+            <div class="view-switch" role="group" aria-label="Planned jobs display">
+              <button type="button" id="planned-list-view-button" aria-pressed="true">List</button>
+              <button type="button" id="planned-calendar-view-button" aria-pressed="false">Calendar</button>
+            </div>
+            <div class="job-filters" role="group" aria-label="Filter jobs">
+              <button type="button" class="filter-button is-active" data-filter="open" aria-pressed="true">Open</button>
+              <button type="button" class="filter-button" data-filter="completed" aria-pressed="false">Completed</button>
+              <button type="button" class="filter-button" data-filter="all" aria-pressed="false">All jobs</button>
+            </div>
           </div>
         </div>
-        <ul id="planned-list" class="planned-list" aria-live="polite"></ul>
+        <!-- List view is rendered into this live region; cards are created by planned.js. -->
+        <div id="planned-list-view" class="list-view">
+          <ul id="planned-list" class="planned-list" aria-live="polite"></ul>
+        </div>
+        <!-- Calendar view delegates month/day navigation to the shared calendar component. -->
+        <section id="planned-calendar-view" class="calendar-view" aria-label="Planned jobs calendar" hidden>
+          <div class="calendar-navigation">
+            <button type="button" id="planned-calendar-previous" aria-label="Previous month">‹</button>
+            <h3 class="calendar-month-label" id="planned-calendar-month"></h3>
+            <button type="button" id="planned-calendar-next" aria-label="Next month">›</button>
+            <button type="button" id="planned-calendar-today">Today</button>
+          </div>
+          <div id="planned-calendar-grid" class="calendar-grid" aria-label="Planned job dates"></div>
+          <section class="calendar-selected-day" aria-live="polite">
+            <h3 id="planned-calendar-selected-date"></h3>
+            <ul id="planned-calendar-day-list" class="calendar-selected-list planned-list"></ul>
+          </section>
+          <section class="calendar-extra-records" aria-live="polite">
+            <h3>Date TBD</h3>
+            <ul id="planned-calendar-tbd-list" class="calendar-selected-list planned-list"></ul>
+          </section>
+        </section>
       </section>
     </main>
 
+    <!-- One dialog serves both create and edit flows; JavaScript changes its labels and values. -->
     <dialog class="add-job-modal" id="add-modal" aria-labelledby="add-job-title">
       <form id="add-form" class="add-form">
         <div class="modal-heading">
@@ -65,6 +99,7 @@
           <button type="button" class="modal-close" id="modal-cancel-button" aria-label="Close">×</button>
         </div>
         <p class="modal-copy">Add a customer, an optional target date, and a short description.</p>
+        <!-- Customer options are loaded from the store and inserted at initialization. -->
         <div class="form-field">
           <label for="planned-cust">Customer</label>
           <select id="planned-cust" name="customer" required>
@@ -81,10 +116,12 @@
           </label>
           <small class="field-hint">Choose this when the job has no set date yet.</small>
         </div>
+        <!-- The description is persisted with the selected customer and optional date. -->
         <div class="form-field">
           <label for="planned-description">Job description</label>
           <textarea id="planned-description" name="description" rows="3" maxlength="300" placeholder="e.g. Front and back lawn mowing" required></textarea>
         </div>
+        <!-- Validation and persistence errors are announced here without leaving the modal. -->
         <p id="planned-form-error" class="form-error" role="alert" aria-live="polite"></p>
         <div class="modal-actions">
           <button type="button" class="button button-secondary" id="modal-cancel-action">Cancel</button>

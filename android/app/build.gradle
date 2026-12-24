@@ -1,14 +1,24 @@
+// Apply the Android application plugin, which provides the android block,
+// APK packaging, build variants, and Android test tasks used by this module.
 apply plugin: 'com.android.application'
 
 android {
+    // The namespace owns generated Android classes; SDK versions are centralized
+    // in the root project so all modules compile against the same platform levels.
     namespace = "com.gickistudios.moshertime"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
+        // This id is also used in the manifest's ${applicationId} FileProvider
+        // authority and identifies the installed application to Android.
         applicationId "com.gickistudios.moshertime"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // Version code is the machine-readable upgrade value; version name is
+        // the human-readable release label shown by Android and app stores.
+        versionCode 10808
+        versionName "1.8.9"
+        // Android's test runner discovers and executes instrumentation tests
+        // from androidTest on a device or emulator.
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -18,18 +28,24 @@ android {
     }
     buildTypes {
         release {
+            // Release builds currently retain bytecode names and do not run
+            // shrinking; the listed ProGuard file remains the extension point
+            // if minification is enabled later.
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
 }
 
+// Capacitor/Cordova plugins can expose local AAR/JAR files from these folders.
 repositories {
     flatDir{
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
     }
 }
 
+// Runtime libraries provide the Android shell, Capacitor bridge, and plugins;
+// the separate test configurations keep JUnit and Espresso out of the app APK.
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
@@ -42,13 +58,18 @@ dependencies {
     implementation project(':capacitor-cordova-android-plugins')
 }
 
+// Adds Capacitor's generated Android integration to this module's build.
 apply from: 'capacitor.build.gradle'
 
 try {
+    // Google services is optional in local builds: apply its plugin only when
+    // the developer supplied the project-specific configuration file.
     def servicesJSON = file('google-services.json')
     if (servicesJSON.text) {
         apply plugin: 'com.google.gms.google-services'
     }
 } catch(Exception e) {
+    // The app can still build without Firebase configuration, but push
+    // notification integration will not be available in that configuration.
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
 }

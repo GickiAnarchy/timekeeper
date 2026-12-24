@@ -6,12 +6,14 @@ import {
 } from './models.js';
 import { isFocusableElement } from './keyboard.mjs';
 import { promptForCompletedPlannedJobs } from './planned.js';
+import { calendarDateKey, setupCalendarDisplay } from './calendar-view.mjs';
 
 // Keep the shift dialog's visual-viewport behavior beside its controller; the
 // focusability predicate remains shared with the app-wide keyboard module.
 // SHIFT DIALOG VIEWPORT HELPERS
 const VIEWPORT_GUTTER = 8;
 
+/** Clear CSS variables and the class used to constrain the native dialog to the visible viewport. */
 function resetShiftDialogViewport(dialog) {
   if (!dialog) return;
 
@@ -21,6 +23,7 @@ function resetShiftDialogViewport(dialog) {
   dialog.style.removeProperty('--shift-visible-max-height');
 }
 
+/** Recompute dialog bounds for layout/visual viewport changes and keep a focused control visible. */
 function syncShiftDialogViewport(dialog, view = globalThis.window) {
   if (!dialog || !view) return false;
   if (!dialog.open) {
@@ -67,6 +70,7 @@ function syncShiftDialogViewport(dialog, view = globalThis.window) {
 }
 // END SHIFT DIALOG VIEWPORT HELPERS
 
+/** Convert a valid Date to the local datetime-local input format; invalid values become blank. */
 function formatForDateTimeLocal(date) {
   if (!date || !(date instanceof Date) || Number.isNaN(date.getTime())) return '';
   const year = date.getFullYear();
@@ -77,6 +81,7 @@ function formatForDateTimeLocal(date) {
   return `${year}-${month}-${day}T${hours}:${minutes}`;
 }
 
+/** Create a DOM element with optional class and text content for safe rendering. */
 function makeElement(tag, className, text) {
   const element = document.createElement(tag);
   if (className) element.className = className;
@@ -84,14 +89,17 @@ function makeElement(tag, className, text) {
   return element;
 }
 
+/* Page controller: load store data, wire filters/modal/calendar events, and render initial history. */
 document.addEventListener('DOMContentLoaded', async () => {
-  await store.init();
+  await store.loadPageData({ employees: true, customers: true, shifts: true, planned: true });
 
   const shiftList = document.getElementById('shiftList');
   const empFilter = document.getElementById('emp-filter');
   const custFilter = document.getElementById('cust-filter');
   const paidCheckbox = document.getElementById('paid-filter');
   const addButton = document.getElementById('add-button');
+  const shiftCalendarList = document.getElementById('shift-calendar-day-list');
+  const shiftCalendarDate = document.getElementById('shift-calendar-selected-date');
   const modal = document.getElementById('viewShiftModal');
   const empSelect = document.getElementById('shift-emp');
   const custSelect = document.getElementById('shift-cust');
@@ -111,6 +119,24 @@ document.addEventListener('DOMContentLoaded', async () => {
   let isNewShift = false;
   let duplicateSource = null;
   const syncModalViewport = () => syncShiftDialogViewport(modal, window);
+  const calendarDisplay = setupCalendarDisplay({
+    listButton: document.getElementById('shift-list-view-button'),
+    calendarButton: document.getElementById('shift-calendar-view-button'),
+    listView: document.getElementById('shift-list-view'),
+    calendarView: document.getElementById('shift-calendar-view'),
+    previousButton: document.getElementById('shift-calendar-previous'),
+    nextButton: document.getElementById('shift-calendar-next'),
+    todayButton: document.getElementById('shift-calendar-today'),
+    monthLabel: document.getElementById('shift-calendar-month'),
+    grid: document.getElementById('shift-calendar-grid'),
+    getRecords: getFilteredCompleteShifts,
+    getDate: shift => shift.clockInTime,
+    getSummary: dayShifts => {
+      const hours = dayShifts.reduce((total, shift) => total + shift.getHoursWorked(), 0);
+      return `${dayShifts.length} shift${dayShifts.length === 1 ? '' : 's'} · ${hours.toFixed(2)} h`;
+    },
+    renderSelectedDay: renderCalendarDay
+  });
 
   modal.addEventListener('focusin', syncModalViewport);
   window.addEventListener('resize', syncModalViewport);
@@ -148,6 +174,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     showViewModal(new WorkShift(employee, customer));
   });
 
+    /** Append an editable break row; its inputs feed the live hours calculation. */
   function addBreakRow(breakItem = null) {
     const row = document.createElement('li');
     row.className = 'break-row';
@@ -180,6 +207,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     breaksList.appendChild(row);
   }
 
+    /** Read dynamic break rows into Date pairs and reject partially filled rows before saving. */
   function collectBreaks() {
     const result = [];
     for (const [index, row] of [...breaksList.querySelectorAll('.break-row')].entries()) {
@@ -194,6 +222,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     return result;
   }
 
+    /** Recalculate the read-only hours field from shift duration minus valid breaks. */
   function updateActualHours() {
     const start = new Date(timeIn.value);
     const end = new Date(timeOut.value);
@@ -229,6 +258,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     updateActualHours();
   });
 
+    /** Populate and open the edit/new/duplicate dialog; the save handler persists the active shift. */
   function showViewModal(shift, source = null) {
     activeShift = shift;
     duplicateSource = source;
@@ -287,8 +317,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    if ((Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) && !notWorkBox.checked) {
-      formError.textContent = 'The shift end must be after its start.';
+    if (!start || !end || Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) ||
+        (notWorkBox.checked ? end < start : end <= start)) {
+      formError.textContent = 'Enter a valid start time and an end time after it.';
       return;
     }
 
@@ -384,8 +415,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     duplicateSource = null;
   });
 
-  function renderList() {
-    if (!shiftList) return;
+  // Both displays use the same filters so switching views never changes the visible record set.
+    /** Return the common filtered and newest-first record set used by list and calendar views. */
+  function getFilteredCompleteShifts() {
     const employeeSelection = empFilter.value;
     const customerSelection = custFilter.value;
     let completeShifts = store.shifts.filter(shift => shift.isComplete);
@@ -399,49 +431,71 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (paidCheckbox.checked) completeShifts = completeShifts.filter(shift => !shift.isPaid);
 
     completeShifts.sort((a, b) => (b.clockInTime?.getTime() || 0) - (a.clockInTime?.getTime() || 0));
+    return completeShifts;
+  }
+
+    /** Build one shift card; delegated listeners later handle its edit, duplicate, and delete buttons. */
+  function createShiftCard(shift) {
+    const item = makeElement('li', `shift-card${shift.isPaid ? ' is-paid' : ''}`);
+    if (shift.isPaid) {
+      // DOMTokenList exposes add(), not append(); append crashes before paid history can render.
+      item.classList.add('paid-border');
+    }
+    if (shift.isNotWork) item.classList.add('not-work-border');
+    const date = makeElement('div', 'date-div');
+    date.appendChild(makeElement('p', '', shift.clockInTime?.toLocaleDateString() || 'Unknown date'));
+    const summary = makeElement('div', 'emp-cust-div');
+    const employeeName = makeElement('strong', '', shift.employee?.name || 'Unknown employee');
+    const details = makeElement('div', '', ` @ ${shift.customer?.name || 'Unknown customer'}`);
+    const timeLine = makeElement('small', 'time-small',
+      `In: ${shift.clockInTime?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) || 'Unknown'}  ·  Out: ${shift.clockOutTime?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) || 'Unknown'}`);
+    const workedLine = makeElement('small', 'time-small',
+      `Worked ${shift.getHoursWorked().toFixed(2)} h  ·  Paid ${shift.getPaidHours().toFixed(2)} h`);
+    summary.append(employeeName, details, document.createElement('br'), timeLine, document.createElement('br'), workedLine);
+
+    const actions = makeElement('div', 'list-item-buttons');
+    const editButton = makeElement('button', 'view-btn', 'Edit');
+    editButton.type = 'button';
+    editButton.dataset.id = shift.id;
+    const duplicateButton = makeElement('button', 'duplicate-btn', 'Duplicate work shift for…');
+    duplicateButton.type = 'button';
+    duplicateButton.dataset.id = shift.id;
+    const deleteButton = makeElement('button', 'delete-btn', 'Delete');
+    deleteButton.type = 'button';
+    deleteButton.dataset.id = shift.id;
+    actions.append(editButton, duplicateButton, deleteButton);
+    item.append(date, summary, actions);
+    return item;
+  }
+
+    /** Replace the selected calendar-day detail list with cards for the supplied shifts. */
+  function renderCalendarDay(date, shifts) {
+    shiftCalendarDate.textContent = date.toLocaleDateString(undefined, {
+      weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
+    });
+    shiftCalendarList.replaceChildren();
+    if (!shifts.length) {
+      shiftCalendarList.appendChild(makeElement('li', 'empty-list shift-card', 'No completed shifts match these filters on this date.'));
+      return;
+    }
+    shifts.forEach(shift => shiftCalendarList.appendChild(createShiftCard(shift)));
+  }
+
+    /** Render the filtered list and refresh the calendar from the same records. */
+  function renderList() {
+    if (!shiftList) return;
+    const completeShifts = getFilteredCompleteShifts();
     shiftList.replaceChildren();
     if (completeShifts.length === 0) {
       shiftList.appendChild(makeElement('li', 'empty-list shift-card', 'No completed shifts match these filters.'));
-      return;
+    } else {
+      completeShifts.forEach(shift => shiftList.appendChild(createShiftCard(shift)));
     }
-
-    completeShifts.forEach(shift => {
-      const item = makeElement('li', `shift-card${shift.isPaid ? ' is-paid' : ''}`);
-      if (shift.isPaid) {
-        // DOMTokenList exposes add(), not append(); append crashes before paid history can render.
-        item.classList.add('paid-border');
-      }
-      if (shift.isNotWork) {
-        item.classList.add('not-work-border');
-      }
-      const date = makeElement('div', 'date-div');
-      date.appendChild(makeElement('p', '', shift.clockInTime?.toLocaleDateString() || 'Unknown date'));
-      const summary = makeElement('div', 'emp-cust-div');
-      const employeeName = makeElement('strong', '', shift.employee?.name || 'Unknown employee');
-      const details = makeElement('div', '', ` @ ${shift.customer?.name || 'Unknown customer'}`);
-      const timeLine = makeElement('small', 'time-small',
-        `In: ${shift.clockInTime?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) || 'Unknown'}  ·  Out: ${shift.clockOutTime?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) || 'Unknown'}`);
-      const workedLine = makeElement('small', 'time-small',
-        `Worked ${shift.getHoursWorked().toFixed(2)} h  ·  Paid ${shift.getPaidHours().toFixed(2)} h`);
-      summary.append(employeeName, details, document.createElement('br'), timeLine, document.createElement('br'), workedLine);
-
-      const actions = makeElement('div', 'list-item-buttons');
-      const editButton = makeElement('button', 'view-btn', 'Edit');
-      editButton.type = 'button';
-      editButton.dataset.id = shift.id;
-      const duplicateButton = makeElement('button', 'duplicate-btn', 'Duplicate work shift for…');
-      duplicateButton.type = 'button';
-      duplicateButton.dataset.id = shift.id;
-      const deleteButton = makeElement('button', 'delete-btn', 'Delete');
-      deleteButton.type = 'button';
-      deleteButton.dataset.id = shift.id;
-      actions.append(editButton, duplicateButton, deleteButton);
-      item.append(date, summary, actions);
-      shiftList.appendChild(item);
-    });
+    calendarDisplay.refresh();
   }
 
-  shiftList.addEventListener('click', async event => {
+    /** Handle card actions through delegation for both displays and re-render after persistence. */
+  async function handleShiftCardAction(event) {
     const button = event.target.closest('button[data-id]');
     if (!button) return;
     const shift = store.shifts.find(candidate => candidate.id === button.dataset.id);
@@ -475,7 +529,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         window.alert('This shift could not be deleted. Please try again.');
       }
     }
-  });
+  }
+
+  shiftList.addEventListener('click', handleShiftCardAction);
+  shiftCalendarList.addEventListener('click', handleShiftCardAction);
 
   renderList();
 });

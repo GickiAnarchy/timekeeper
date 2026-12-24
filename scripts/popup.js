@@ -1,5 +1,7 @@
 
 
+// Show a native modal confirmation and resolve true only for the confirm button. The dialog
+// is removed after close, and the element that launched it regains focus for keyboard users.
 export function confirmDialog(message = 'Are you sure?', confirmText = 'Yes', cancelText = 'Cancel') {
   const returnFocus = document.activeElement;
   const dialog = document.createElement('dialog');
@@ -18,6 +20,8 @@ export function confirmDialog(message = 'Are you sure?', confirmText = 'Yes', ca
   confirm.textContent = confirmText;
   form.append(cancel, confirm);
   dialog.append(text, form);
+  // The dialog/form close protocol supplies returnValue; callers await this Promise before
+  // destructive work, while the once listener prevents duplicate resolution.
   return new Promise(resolve => {
     dialog.addEventListener('close', () => {
       const accepted = dialog.returnValue === 'confirm';

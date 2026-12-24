@@ -1,4 +1,5 @@
 import {
+  asValidDate,
   actualShiftHours,
   invoiceShiftIds,
   roundDown15Minutes,
@@ -7,11 +8,15 @@ import {
   shiftIsAttachedElsewhere,
   makeShiftLedgerEntryData,
   ledgerBalanceCents,
+  planLedgerEntryDeletion,
   repriceInvoiceShiftItems,
   createInvoiceItem,
-  invoiceTotal
+  invoiceTotal,
+  normalizeShiftRecord,
+  normalizeShiftRecords
 } from './domain.mjs';
 import { DAILY_QUOTES, normalizeDailyQuotes } from './daily-quotes.mjs';
+import { getSessionStore } from './session-store.mjs';
 
 // The invoice entity belongs with the app's other persisted models. This keeps
 // the public Invoice export intact without a separate single-class module.
@@ -179,7 +184,7 @@ export async function saveDailyQuotes(quotes) {
 
 export { roundTo15Minutes, roundDown15Minutes, roundUp15Minutes };
 
-// Normalizes the name string
+// Names are compared case-insensitively after trimming, while original display casing is retained on the model.
 const normalize = (str) => (str ? str.trim().toLowerCase() : '');
 
 // Formats the datetime object
@@ -202,19 +207,24 @@ export function formatTime24(date) {
   DATA MODELS
 */
 
+/* Employee is the persisted directory model: its ID links shifts/payments, and its wage feeds shift-pay calculations. */
 export class Employee {
+  /* Accepts an optional persisted ID; new records receive a UUID and wages are coerced to numbers for arithmetic. */
   constructor(id, name, wage = 15) {
     this.id = id || crypto.randomUUID();
     this.name = name;
     this.wage = Number(wage);
   }
   
+  /* Return rounded gross pay for a duration; WorkShift.getShiftPay calls this for unpaid completed work. */
   getPay(hours) {
     return Number((this.wage * hours).toFixed(2));
   }
 }
 
+/* Customer is the persisted client/site model used by shifts, invoices, planned jobs, and the people page. */
 export class Customer {
+  /* Normalize the optional hourly rate to null or a non-negative finite number so callers share one invariant. */
   constructor(id, name, location, note = null, billingRate = null) {
     this.id = id || crypto.randomUUID();
     this.name = name;
@@ -224,6 +234,7 @@ export class Customer {
     this.billingRate = Number.isFinite(rate) && rate >= 0 ? rate : null;
   }
   
+  /* Provide the compact label used by customer dropdowns; it derives display text without changing stored data. */
   customInfo() {
     const noteString = this.note ? ` - ${this.note}` : '';
     const locString = this.location ? ` - ${this.location}` : '';
@@ -289,6 +300,9 @@ export class WorkShift {
       this.stopBreak();
     }
     this.clockOutTime = roundTo15Minutes();
+    if (this.clockInTime === this.clockOutTime) {
+      this.clockOutTime += 1;
+    }
   }
   
   addNote(newnote) {
@@ -345,7 +359,7 @@ export class WorkShift {
   }
 }
 
-export class Payment {
+/*export class Payment {
   constructor(employeeId, amount, date = null, note = '', id = null) {
     this.id = id || crypto.randomUUID();
     this.employeeId = employeeId;
@@ -353,7 +367,7 @@ export class Payment {
     this.date = date ? new Date(date) : new Date();
     this.note = note;
   }
-}
+}*/
 
 export class Ledger {
   constructor(initialEntries = []) {
@@ -414,14 +428,8 @@ export class Ledger {
   }
   
   getTotal() {
-    return this.entries.reduce((total, { type = '', amount = 0 }) => {
-      const entryType = type.toLowerCase();
-      const amt = Number(amount) || 0;
-      
-      if (entryType === 'normal' || entryType === 'general') return total + amt;
-      if (entryType === 'advance') return total - amt;
-      return total;
-    }, 0);
+    // Keep model totals aligned with the same cents-based sign rule used by ledger views and archives.
+    return ledgerBalanceCents(this.entries) / 100;
   }
   
   getHours() {
@@ -430,7 +438,6 @@ export class Ledger {
       return total + hrs;
     }, 0).toFixed(2));
   }
-
   
   toJSON() {
     return this.entries;
@@ -474,20 +481,54 @@ export class AppDataStore {
     this.plannedJobs = [];
     this.loadFailures = [];
     this.isAdmin = null;
+    // Keep the full initializer stable while the shell's iframe changes pages.
+    this.initPromise = null;
   }
   
-  async init() {
+  /* Load only the requested scopes. Employee/customer maps run first because shifts, invoices, and planned jobs hydrate references from them. */
+  async loadPageData({
+    employees = false,
+    customers = false,
+    shifts = false,
+    payments = false,
+    invoices = false,
+    ledger = false,
+    ledgerArchives = false,
+    planned = false,
+    settleLedgerArchives = false
+  } = {}) {
     this.loadFailures = [];
     this.pendingLedgerSettlements.clear();
     this.recentlyArchivedLedgerIds = [];
-    await this.loadEmployees();
-    await this.loadCustomers();
-    await this.loadShifts();
-    await this.loadPayments();
-    await this.loadInvoices();
-    await this.loadLedger();
-    await this.loadLedgerArchives();
-    if (!this.loadFailures.length) {
+
+    // Hydrated records refer to employees and customers, so load their maps first.
+    const shouldLoad = {
+      employees: employees || shifts || settleLedgerArchives,
+      customers: customers || shifts || invoices || planned,
+      shifts,
+      payments,
+      invoices,
+      ledger: ledger || settleLedgerArchives,
+      ledgerArchives: ledgerArchives || settleLedgerArchives,
+      planned
+    };
+    const independentLoads = [];
+    if (shouldLoad.employees) independentLoads.push(this.loadEmployees());
+    if (shouldLoad.customers) independentLoads.push(this.loadCustomers());
+    if (shouldLoad.payments) independentLoads.push(this.loadPayments());
+    if (shouldLoad.ledger) independentLoads.push(this.loadLedger());
+    if (shouldLoad.ledgerArchives) independentLoads.push(this.loadLedgerArchives());
+    await Promise.all(independentLoads);
+
+    // These loaders hydrate against the employee/customer maps populated above.
+    const relatedLoads = [];
+    if (shouldLoad.shifts) relatedLoads.push(this.loadShifts());
+    if (shouldLoad.invoices) relatedLoads.push(this.loadInvoices());
+    if (shouldLoad.planned) relatedLoads.push(this.loadPlanned());
+    await Promise.all(relatedLoads);
+
+    // Only callers that need ledger maintenance opt into the existing side effects.
+    if (settleLedgerArchives && !this.loadFailures.length) {
       try {
         await this.resumePendingLedgerArchives();
         await this.archiveAlreadySettledLedgers();
@@ -496,7 +537,51 @@ export class AppDataStore {
         this.loadFailures.push(error);
       }
     }
-    await this.loadPlanned();
+  }
+
+  async init({ force = false } = {}) {
+    // Keep the full-workspace path for backups and other callers that need its archive recovery.
+    if (force && this.initPromise) {
+      try {
+        await this.initPromise;
+      } catch (error) {
+        // A failed prior attempt must not prevent an explicit refresh from retrying.
+      }
+      this.initPromise = null;
+    }
+    if (!this.initPromise) {
+      this.initPromise = this.loadPageData({
+        employees: true,
+        customers: true,
+        shifts: true,
+        payments: true,
+        invoices: true,
+        ledger: true,
+        ledgerArchives: true,
+        planned: true,
+        settleLedgerArchives: true
+      });
+    }
+
+    const initialization = this.initPromise;
+    try {
+      const result = await initialization;
+      // Failed reads remain retryable; successful full initialization is shared
+      // for the rest of this app session and is not repeated on route changes.
+      if (this.loadFailures.length && this.initPromise === initialization) {
+        this.initPromise = null;
+      }
+      return result;
+    } catch (error) {
+      if (this.initPromise === initialization) this.initPromise = null;
+      throw error;
+    }
+  }
+
+  // Backup pages can be revisited without invoking the full initializer again.
+  async ensureInitialized() {
+    if (this.initPromise) return this.initPromise;
+    return this.init();
   }
   
   // LEDGER --
@@ -749,23 +834,24 @@ export class AppDataStore {
   
   async deleteLedgerEntry(entryId) {
     await this.resumePendingLedgerArchives();
-    const entry = this.ledger.getEntry(entryId);
-    if (!entry) return;
-    const employeeId = entry.employeeId;
+    const plan = planLedgerEntryDeletion(this.ledger.entries, entryId);
+    if (!plan) return;
+    const { employeeId, affectedEntries } = plan;
     const previousBalanceCents = ledgerBalanceCents(this.ledger.entries.filter(candidate => candidate.employeeId === employeeId));
-    const isDeleted = this.ledger.deleteEntry(entryId);
-    if (!isDeleted) return;
-    
-    await deleteDoc(doc(db, "ledgerRows", entryId));
-    
-    // Batch update updated index numbers in Firestore efficiently
+
+    // Firestore batches are limited to 500 writes; fail before changing anything if atomic reindexing will not fit.
+    if (affectedEntries.length + 1 > 500) {
+      throw new Error('This ledger has too many entries to safely reindex in one atomic delete. No changes were saved.');
+    }
     const batch = writeBatch(db);
-    const affectedEntries = this.ledger.entries.filter(candidate => candidate.employeeId === (entry.employeeId || null));
-    affectedEntries.forEach((candidate) => {
+    batch.delete(doc(db, "ledgerRows", entryId));
+    affectedEntries.forEach(({ entry: candidate, index }) => {
       const ref = doc(db, "ledgerRows", candidate.id);
-      batch.update(ref, { index: candidate.index });
+      batch.update(ref, { index });
     });
-    if (affectedEntries.length) await commitBatch(batch);
+    // Delete and reindex together, then update memory only after the atomic commit succeeds.
+    await commitBatch(batch, 'Deleting a ledger entry and updating its indexes failed.');
+    this.ledger.deleteEntry(entryId);
     try {
       await this.archiveLedgerIfSettled(employeeId, previousBalanceCents);
     } catch (error) {
@@ -830,6 +916,7 @@ export class AppDataStore {
   }
   
   // EMPLOYEE --
+  /* Replace the in-memory map with Firestore documents; data.js calls this through loadPageData({ employees: true }). */
   async loadEmployees() {
     this.employees.clear();
     try {
@@ -844,6 +931,7 @@ export class AppDataStore {
     }
   }
   
+  /* Validate and deduplicate by normalized name, persist the new Employee, then update the map used by renderers/dropdowns. */
   async addEmployee(name, wage) {
     const cleanName = normalize(name);
     if (!cleanName) throw new Error("Employee name cannot be empty.");
@@ -862,6 +950,7 @@ export class AppDataStore {
     return emp;
   }
   
+  /* Validate an existing employee and write only its directory fields before updating the in-memory instance. */
   async updateEmployee(id, name, wage) {
     const employee = this.employees.get(id);
     if (!employee) throw new Error("Employee not found.");
@@ -883,6 +972,7 @@ export class AppDataStore {
     return employee;
   }
   
+  /* Delete the Firestore document first; only on success remove it from the map and report whether it existed. */
   async deleteEmployee(id) {
     if (this.employees.has(id)) {
       await deleteDoc(doc(db, "employees", id));
@@ -893,6 +983,7 @@ export class AppDataStore {
   }
   
   // CUSTOMER --
+  /* Replace the customer map from Firestore so page rendering and related models use current directory data. */
   async loadCustomers() {
     this.customers.clear();
     try {
@@ -907,6 +998,7 @@ export class AppDataStore {
     }
   }
   
+  /* Validate name/location/rate, reject duplicate name+location pairs, persist, and return the new Customer or null for duplicates. */
   async addCustomer(name, location, note = null, billingRate = null) {
     const cleanName = normalize(name);
     const cleanLocation = normalize(location);
@@ -932,6 +1024,7 @@ export class AppDataStore {
     return site;
   }
   
+  /* Update identity and optional rate fields after validation; linked invoice repricing is delegated to the atomic helper below. */
   async updateCustomer(id, name, location, note, billingRate = undefined) {
     const customer = this.customers.get(id);
     if (!customer) throw new Error("Customer not found.");
@@ -966,6 +1059,7 @@ export class AppDataStore {
     return true;
   }
   
+  /* Specialised rate-only path used when billing changes independently; it shares validation and invoice repricing. */
   async updateCustomerBillingRate(id, billingRate) {
     const customer = this.customers.get(id);
     if (!customer) throw new Error("Customer not found.");
@@ -977,6 +1071,7 @@ export class AppDataStore {
     return customer;
   }
 
+  /* Atomically save customer changes and any affected invoice labor lines, then mirror the committed values in memory. */
   async updateCustomerAndLinkedInvoices(customer, id, updates, rateWasProvided) {
     const rateChanged = rateWasProvided && customer.billingRate !== updates.billingRate;
     const repricedInvoices = [];
@@ -1007,6 +1102,7 @@ export class AppDataStore {
     });
   }
   
+  /* Remove a customer from Firestore and the in-memory map; related historical records are intentionally not rewritten here. */
   async deleteCustomer(id) {
     if (this.customers.has(id)) {
       await deleteDoc(doc(db, "customers", id));
@@ -1025,12 +1121,14 @@ export class AppDataStore {
         const data = docSnap.data();
         const emp = (this.employees && this.employees.get(data.employeeId)) || new Employee(data.employeeId, 'Unknown Employee', 0);
         const site = (this.customers && this.customers.get(data.custId)) || new Customer(data.custId, 'Unknown Site');
-        const parsedBreaks = (data.breaks || []).map(b => ({ start: b.start ? new Date(b.start) : null, end: b.end ? new Date(b.end) : null }));
+        const parsedBreaks = (data.breaks || []).map(b => ({ start: asValidDate(b.start), end: asValidDate(b.end) }));
         
         const shift = new WorkShift(emp, site, docSnap.id, data.note || null, data.isPaid, parsedBreaks, data.paidHours, data.isNotWork);
         
-        shift.clockInTime = data.clockInTime ? new Date(data.clockInTime) : null;
-        shift.clockOutTime = data.clockOutTime ? new Date(data.clockOutTime) : null;
+        // Firestore returns Timestamp objects; convert them before the calendar
+        // groups completed shifts by local day.
+        shift.clockInTime = asValidDate(data.clockInTime);
+        shift.clockOutTime = asValidDate(data.clockOutTime);
         shift.plannedJobsPrompted = data.plannedJobsPrompted === true;
         
         this.shifts.push(shift);
@@ -1042,48 +1140,25 @@ export class AppDataStore {
   }
   
   async saveShift(shift) {
-    const formattedBreaks = shift.breaks.map(b => ({
-      start: b.start instanceof Date ? b.start.toISOString() : b.start,
-      end: b.end instanceof Date ? b.end.toISOString() : b.end
-    }));
-
-    await setDoc(doc(db, "shifts", shift.id), {
-      employeeId: shift.employee ? shift.employee.id : null,
-      custId: shift.customer ? shift.customer.id : null,
-      clockInTime: shift.clockInTime ? shift.clockInTime.toISOString() : null,
-      clockOutTime: shift.clockOutTime ? shift.clockOutTime.toISOString() : null,
-      note: shift.note || null,
-      isPaid: shift.isPaid || false,
-      breaks: formattedBreaks,
-      paidHours: Number.isFinite(shift.paidHours) ? shift.paidHours : null,
-      plannedJobsPrompted: Boolean(shift.plannedJobsPrompted),
-      isNotWork: shift.isNotWork || false
-    });
+    // Open work shifts (and an in-progress break) are required by clock-in/out.
+    if (shift.clockInTime === shift.clockOutTime) {
+      try {
+        shift.clockOutTime = roundUp15Minutes(shift.clockInTime);
+      } catch (error) {
+        console.error("Unable to round up clock-out time for an open shift:", error);
+      }
+    }
+    const { id, ...data } = normalizeShiftRecord(shift, { allowOpen: true });
+    await setDoc(doc(db, "shifts", id), data);
   }
   
   async saveShifts(shifts) {
     if (!Array.isArray(shifts) || shifts.length === 0) return;
     if (shifts.length > 500) throw new Error("A single clock-in batch cannot contain more than 500 shifts.");
-    const ids = shifts.map(shift => String(shift.id));
-    if (new Set(ids).size !== ids.length) throw new Error("A shift appears more than once in this clock-in batch.");
+    const normalizedShifts = normalizeShiftRecords(shifts, { allowOpen: true });
     const batch = writeBatch(db);
-    shifts.forEach(shift => {
-      const formattedBreaks = (shift.breaks || []).map(b => ({
-        start: b.start instanceof Date ? b.start.toISOString() : b.start,
-        end: b.end instanceof Date ? b.end.toISOString() : b.end
-      }));
-      batch.set(doc(db, "shifts", shift.id), {
-        employeeId: shift.employee ? shift.employee.id : null,
-        custId: shift.customer ? shift.customer.id : null,
-        clockInTime: shift.clockInTime ? shift.clockInTime.toISOString() : null,
-        clockOutTime: shift.clockOutTime ? shift.clockOutTime.toISOString() : null,
-        note: shift.note || null,
-        isPaid: Boolean(shift.isPaid),
-        breaks: formattedBreaks,
-        paidHours: Number.isFinite(shift.paidHours) ? shift.paidHours : null,
-        isNotWork: shift.isNotWork || false,
-        plannedJobsPrompted: Boolean(shift.plannedJobsPrompted)
-      });
+    normalizedShifts.forEach(({ id, ...data }) => {
+      batch.set(doc(db, "shifts", id), data);
     });
     await commitBatch(batch, 'Clocking in the selected employees failed.');
   }
@@ -1096,53 +1171,35 @@ export class AppDataStore {
   async updateShift(shiftId, employee, customer, clockInTime, clockOutTime, note = null, isPaid = false, breaks = null, paidHours = undefined, isNotWork = false) {
     const shift = this.shifts.find(s => s.id === shiftId);
     if (!shift) throw new Error("Shift could not be found.");
-    if (!employee || !customer) throw new Error("Please select an employee and customer.");
-    
-    const start = clockInTime instanceof Date ? clockInTime : new Date(clockInTime);
-    const end = clockOutTime instanceof Date ? clockOutTime : new Date(clockOutTime);
-    const sourceBreaks = Array.isArray(breaks) ? breaks : shift.breaks;
-    
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
-      throw new Error("Please provide valid start and end times.");
-    }
-    if (end <= start) throw new Error("End time must be after start time.");
-    
-    const normalizedBreaks = sourceBreaks.map((breakItem, index) => {
-      const breakStart = breakItem.start instanceof Date ? breakItem.start : new Date(breakItem.start);
-      const breakEnd = breakItem.end instanceof Date ? breakItem.end : new Date(breakItem.end);
-      if (Number.isNaN(breakStart.getTime()) || Number.isNaN(breakEnd.getTime())) {
-        throw new Error(`Break ${index + 1} needs both a valid start and end time.`);
-      }
-      if (breakEnd <= breakStart) throw new Error(`Break ${index + 1} must end after it starts.`);
-      if (breakStart < start || breakEnd > end) {
-        throw new Error(`Break ${index + 1} must fall within the shift.`);
-      }
-      return { start: breakStart, end: breakEnd };
-    }).sort((a, b) => a.start - b.start);
-    
-    for (let index = 1; index < normalizedBreaks.length; index += 1) {
-      if (normalizedBreaks[index].start < normalizedBreaks[index - 1].end) {
-        throw new Error("Break times cannot overlap.");
-      }
-    }
-    
-    const nextPaidHours = paidHours === undefined ? shift.paidHours :
-      (paidHours === null || paidHours === '' ? null : Number(paidHours));
-    if (nextPaidHours !== null && (!Number.isFinite(nextPaidHours) || nextPaidHours < 0)) {
-      throw new Error("Paid hours must be a valid non-negative number, or left blank to use worked hours.");
-    }
-    
+    const sourceBreaks = breaks === null || breaks === undefined ? shift.breaks : breaks;
+    const data = normalizeShiftRecord({
+      id: shift.id,
+      employee,
+      customer,
+      clockInTime,
+      clockOutTime,
+      note,
+      isPaid,
+      isNotWork,
+      breaks: sourceBreaks,
+      paidHours: paidHours === undefined ? shift.paidHours : paidHours,
+      plannedJobsPrompted: shift.plannedJobsPrompted
+    });
+    const start = new Date(data.clockInTime);
+    const end = new Date(data.clockOutTime);
+    const normalizedBreaks = data.breaks.map(item => ({ start: new Date(item.start), end: new Date(item.end) }));
+
     await updateDoc(doc(db, "shifts", shiftId), {
-      employeeId: employee.id,
-      custId: customer.id,
-      clockInTime: start.toISOString(),
-      clockOutTime: end.toISOString(),
-      note: note ? String(note).trim() : null,
-      isPaid: Boolean(isPaid),
-      isNotWork: Boolean(isNotWork) || false,
-      breaks: normalizedBreaks.map(b => ({ start: b.start.toISOString(), end: b.end.toISOString() })),
-      paidHours: nextPaidHours,
-      plannedJobsPrompted: Boolean(shift.plannedJobsPrompted)
+      employeeId: data.employeeId,
+      custId: data.custId,
+      clockInTime: data.clockInTime,
+      clockOutTime: data.clockOutTime,
+      note: data.note,
+      isPaid: data.isPaid,
+      isNotWork: data.isNotWork,
+      breaks: data.breaks,
+      paidHours: data.paidHours,
+      plannedJobsPrompted: data.plannedJobsPrompted
     });
     
     shift.employee = employee;
@@ -1153,7 +1210,7 @@ export class AppDataStore {
     shift.isPaid = Boolean(isPaid);
     shift.isNotWork = Boolean(isNotWork) || false;
     shift.breaks = normalizedBreaks;
-    shift.paidHours = nextPaidHours;
+    shift.paidHours = data.paidHours;
     return shift;
   }
 
@@ -1264,7 +1321,7 @@ export class AppDataStore {
         billingRate
       });
     }
-    await this.init();
+    await this.init({ force: true });
   }
   
   exportShiftData() {
@@ -1276,6 +1333,7 @@ export class AppDataStore {
       clockOutTime: s.clockOutTime ? s.clockOutTime.toISOString() : null,
       note: s.note || null,
       isPaid: s.isPaid || null,
+      isNotWork: Boolean(s.isNotWork),
       breaks: s.breaks.map(b => ({
         start: b.start ? new Date(b.start).toISOString() : null,
         end: b.end ? new Date(b.end).toISOString() : null
@@ -1290,19 +1348,15 @@ export class AppDataStore {
     if (!Array.isArray(parsed)) {
       throw new Error("Invalid format. File must be a JSON list of shifts.");
     }
-    
-    for (const shiftData of parsed) {
-      await setDoc(doc(db, "shifts", shiftData.id), {
-        employeeId: shiftData.employeeId,
-        custId: shiftData.custId,
-        clockInTime: shiftData.clockInTime,
-        clockOutTime: shiftData.clockOutTime,
-        note: shiftData.note || null,
-        isPaid: shiftData.isPaid,
-        breaks: shiftData.breaks || [],
-        plannedJobsPrompted: Boolean(shiftData.plannedJobsPrompted),
-        paidHours: shiftData.paidHours ?? null
-      });
+
+    // Validate the complete file first so a later bad row cannot leave a partial import.
+    const normalizedShifts = normalizeShiftRecords(parsed, {
+      allowOpen: true,
+      employeeIds: new Set(this.employees.keys()),
+      customerIds: new Set(this.customers.keys())
+    });
+    for (const { id, ...data } of normalizedShifts) {
+      await setDoc(doc(db, "shifts", id), data);
     }
     await this.loadShifts();
   }
@@ -1334,6 +1388,7 @@ export class AppDataStore {
           clockOutTime: shift.clockOutTime?.toISOString?.() || null,
           note: shift.note || null,
           isPaid: Boolean(shift.isPaid),
+          isNotWork: Boolean(shift.isNotWork),
           breaks: (shift.breaks || []).map(item => ({
             start: item.start?.toISOString?.() || item.start || null,
             end: item.end?.toISOString?.() || item.end || null
@@ -1413,14 +1468,21 @@ export class AppDataStore {
       }
     }
     for (const shift of backup.data.shifts) {
-      if (!validDateOrNull(shift.clockInTime) || !validDateOrNull(shift.clockOutTime) ||
-        !Array.isArray(shift.breaks || []) || !finiteOrNull(shift.paidHours) || typeof shift.isPaid !== 'boolean' ||
+      if (!finiteOrNull(shift.paidHours) || typeof shift.isPaid !== 'boolean' ||
         (shift.plannedJobsPrompted !== undefined && typeof shift.plannedJobsPrompted !== 'boolean') ||
         (shift.paidHours !== null && shift.paidHours !== undefined && typeof shift.paidHours !== 'number') ||
-        (shift.breaks || []).some(item => !item || typeof item !== 'object' ||
-          !validDateOrNull(item.start) || !validDateOrNull(item.end))) {
+        (shift.isNotWork !== undefined && typeof shift.isNotWork !== 'boolean')) {
         throw new Error(`Shift ${shift.id} has invalid date, break, or paid-hours data.`);
       }
+    }
+    try {
+      normalizeShiftRecords(backup.data.shifts, {
+        allowOpen: true,
+        employeeIds: new Set(backup.data.employees.map(employee => employee.id)),
+        customerIds: new Set(backup.data.customers.map(customer => customer.id))
+      });
+    } catch (error) {
+      throw new Error(`Shift data is invalid: ${error.message}`);
     }
     for (const invoice of backup.data.invoices) {
       if (!Array.isArray(invoice.items) || !validDateOrNull(invoice.date) || typeof invoice.isPaid !== 'boolean' ||
@@ -1499,6 +1561,11 @@ export class AppDataStore {
   
   async restoreFullBackup(backup) {
     const preview = this.previewFullBackup(backup);
+    const normalizedShiftRecords = normalizeShiftRecords(backup.data.shifts, {
+      allowOpen: true,
+      employeeIds: new Set(backup.data.employees.map(employee => employee.id)),
+      customerIds: new Set(backup.data.customers.map(customer => customer.id))
+    });
     const collectionByKey = {
       employees: 'employees',
       customers: 'customers',
@@ -1517,7 +1584,7 @@ export class AppDataStore {
     let operationCount = 0;
     
     Object.entries(collectionByKey).forEach(([key, collectionName], index) => {
-      const savedRecords = backup.data[key];
+      const savedRecords = key === 'shifts' ? normalizedShiftRecords : backup.data[key];
       const savedIds = new Set(savedRecords.map(record => record.id));
       snapshots[index].forEach(docSnap => {
         if (!savedIds.has(docSnap.id)) {
@@ -1536,7 +1603,7 @@ export class AppDataStore {
       throw new Error(`This restore needs ${operationCount} Firestore writes; one atomic restore is limited to 500. No data was changed.`);
     }
     if (operationCount) await commitBatch(batch, 'Restoring the selected backup failed.');
-    await this.init();
+    await this.init({ force: true });
   }
   
   
@@ -1632,7 +1699,13 @@ export class AppDataStore {
   
 }
 
-export const store = new AppDataStore();
+// The shell owns one store for the lifetime of its document; iframe pages reuse
+// it while their scoped loaders continue to refresh whichever records they need.
+export const store = getSessionStore(
+  () => new AppDataStore(),
+  globalThis.window,
+  sharedStore => Object.setPrototypeOf(sharedStore, AppDataStore.prototype)
+);
 
 const nameCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
@@ -1644,6 +1717,7 @@ export function compareByFirstName(a, b) {
   return nameCollator.compare(firstA, firstB) || nameCollator.compare(nameA, nameB);
 }
 
+/* Rebuild a select from the shared employee map; callers use this after store data is loaded or refreshed. */
 export function populateEmployeeDropdowns(empDropdownElement) {
   if (!empDropdownElement) return;
   empDropdownElement.innerHTML = '<option value="">--Employee--</option>';
@@ -1655,6 +1729,7 @@ export function populateEmployeeDropdowns(empDropdownElement) {
   });
 }
 
+/* Rebuild a select from the shared customer map, using Customer.customInfo for its user-facing label. */
 export function populateCustomerDropdowns(custDropdownElement) {
   if (!custDropdownElement) return;
   custDropdownElement.innerHTML = '<option value="">--Customer--</option>';

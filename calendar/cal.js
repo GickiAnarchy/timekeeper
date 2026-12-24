@@ -1,5 +1,7 @@
 import { store } from '../scripts/models.js';
 
+/* This standalone page loads only shift records. It deliberately avoids the main ledger
+ * initialization path, then renders a month from the records held in store.shifts. */
 document.addEventListener('DOMContentLoaded', async () => {
   // The calendar only needs shift records; init() also runs ledger settlement/archive work.
   await store.loadShifts();
@@ -12,20 +14,25 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   function renderCalendar(date) {
+    // Translate a Date into the numeric year/month pair consumed by the grid builder.
     const year = date.getFullYear();
     const month = date.getMonth(); // Current month (0-11)
     createCalendar(year, month);
   }
 
   function getDaysInMonth(year, month) {
+    // Day zero of the following month is the final day of this zero-based month.
     return new Date(year, month + 1, 0).getDate();
   }
 
   function getFirstDayOfMonth(year, month) {
+    // Sunday-based weekday index determines the leading blank cells.
     return new Date(year, month, 1).getDay();
   }
 
   function shiftsForDay(year, month, day) {
+    /* Filter loaded shifts by local calendar date. Invalid or undated values are ignored so
+     * they cannot accidentally mark a day; createCalendar calls this once per day. */
     return store.shifts.filter(shift => {
       const shiftDate = shift.clockInTime;
       return shiftDate instanceof Date && Number.isFinite(shiftDate.getTime()) &&
@@ -36,6 +43,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function createCalendar(year, month) {
+    /* Rebuild the month: clear prior cells, add alignment placeholders, then create one button
+     * per day. Matching shifts add count metadata and an accessible label. */
     const totalDays = getDaysInMonth(year, month);
     const firstDayIndex = getFirstDayOfMonth(year, month);
     const container = document.getElementById('days-container');

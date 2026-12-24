@@ -1,17 +1,20 @@
 <!DOCTYPE html>
 
+<!-- Invoice page: these selectors and IDs form the DOM contract consumed by invoice.js. -->
 <html>
 
+  <!-- Metadata and versioned assets load shared keyboard behavior, the controller, and invoice styles. -->
 <head>
   <meta http-equiv="CONTENT-TYPE" content="text/html; charset=UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
   <link rel="stylesheet" href="../styles/invoices.css?v=runtime-repair-4" />
   <script type="module" src="../scripts/keyboard.mjs" defer></script>
-  <script type="module" src="../scripts/invoice.js?v=runtime-repair-5" defer></script>
+  <script type="module" src="../scripts/invoice.js?v=runtime-repair-6" defer></script>
   <title>Mosher Lawms</title>
 </head>
 
 <body>
+    <!-- Header controls choose the customer/invoice and expose create, delete, and item actions. -->
   <header class="invoice-header">
     
     <div class="inv-dropdowns">
@@ -37,11 +40,13 @@
       <button id="edit-item-btn" type="button" disabled>Edit Item</button>
       <button id="remove-item-btn" type="button">Remove Item</button>
     </div>
+    <!-- invoice.js fills this region with unpaid invoices from every customer. -->
     <section class="open-div" id="open-div" aria-label="All open invoices"></section>
     
   </header>
   <main>
     <div class="table-box">
+      <!-- The body is rebuilt from grouped domain data; the footer holds totals and paid-state actions. -->
       <table id="inv-table">
         <thead>
           <tr>
@@ -71,6 +76,7 @@
         </tfoot>
       </table>
     </div>
+    <!-- This disclosure keeps shift attachment separate from the invoice line-item table. -->
     <details class="shift-link-panel">
       <summary id="shift-link-heading"><span class="shift-link-title">Work shifts and labor</span></summary>
       <p class="shift-link-description">Attach completed shifts for this customer. Invoices show one labor total per employee; expand the row to see every linked shift. Changing this customer’s hourly rate recalculates all linked labor lines, including paid invoices, while preserving each shift’s saved hours and time snapshot. Clearing the rate leaves existing invoice amounts at their last saved rate.</p>
@@ -80,6 +86,7 @@
     </details>
   </main>
   
+  <!-- The dialog is reused for add/edit; invoice.js owns validation, persistence, and cancel behavior. -->
   <dialog class="modal" id="item-modal">
     <form id="add-item-form">
       <h2 id="item-modal-title">Add invoice item</h2>

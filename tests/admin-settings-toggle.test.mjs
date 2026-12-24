@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initializeAdminSectionToggles } from '../scripts/admin.js';
 
+/* Tests read the real HTML/controller source as well as exercising the exported toggle initializer. */
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const adminMarkup = readFileSync(join(projectRoot, 'html', 'admin-settings.html'), 'utf8');
 const peopleMarkup = readFileSync(join(projectRoot, 'html', 'basic-data.html'), 'utf8');
@@ -18,12 +19,14 @@ test('the shared admin controller loads independently of Settings page initializ
   assert.doesNotMatch(adminController, /sendSettingsUpdate/);
 });
 
+/* Extracts one section so shape assertions stay focused on the section under test. */
 function getSectionMarkup(sectionClass) {
   const section = adminMarkup.match(new RegExp(`<section\\b(?=[^>]*\\bclass="[^"]*\\b${sectionClass}\\b[^"]*")[^>]*>[\\s\\S]*?<\\/section>`, 'i'));
   assert.ok(section, `expected ${sectionClass} settings section`);
   return section[0];
 }
 
+/* Reads a simple quoted attribute from a matched opening tag for source-shape assertions. */
 function getAttribute(attributes, name) {
   return attributes.match(new RegExp(`\\b${name}="([^"]*)"`, 'i'))?.[1];
 }
@@ -92,6 +95,7 @@ test('People Data retains add/delete flows but no longer exposes employee/custom
   assert.doesNotMatch(peopleController, /edit-btn|updateEmployee|updateCustomer/);
 });
 
+/* Tiny DOM double: only the attributes, hidden state, and click listener behavior needed by the toggle controller are modeled. */
 class FakeElement {
   constructor(attributes = {}, hidden = false) {
     this.attributes = new Map(Object.entries(attributes));

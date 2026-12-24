@@ -7,16 +7,18 @@ const calendarSource = readFileSync(new URL('../calendar/cal.js', import.meta.ur
 const calendarHtml = readFileSync(new URL('../calendar/calendar.html', import.meta.url), 'utf8');
 const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
-test('calendar navigation and footer use the correctly named page route', () => {
-  assert.match(indexHtml, /data-page="calendar\/calendar\.html" data-title="Calendar"/);
-  assert.match(indexHtml, /href="calendar\/calendar\.html" target="main-content"/);
-  assert.match(indexHtml, /<span>Calendar<\/span>/);
+// Protect the standalone-page naming and routing contract.
+test('Calendar remains a correctly named standalone page outside main navigation', () => {
+  const mainRoutes = [...indexHtml.matchAll(/data-page=["']([^"']+)["']/g)].map(([, route]) => route);
+  assert.ok(!mainRoutes.includes('calendar/calendar.html'), 'Calendar should not be a main-shell route');
+  assert.doesNotMatch(indexHtml, /href=["'][^"']*calendar\/calendar\.html/i, 'the shell should not embed Calendar as a navigation link');
   assert.match(calendarHtml, /<title>Calendar<\/title>/i);
   assert.doesNotMatch(indexHtml, /calender/i);
   assert.doesNotMatch(calendarHtml, /calender/i);
 });
 
 class FakeElement {
+  // Minimal DOM double records the mutations and listeners needed by cal.js in Node.
   constructor(tagName = 'div') {
     this.tagName = tagName;
     this.children = [];
@@ -57,6 +59,8 @@ class FakeElement {
 }
 
 test('calendar uses the read-only shift loader and marks days with saved shifts', async () => {
+  /* Execute the browser module with injected store/document doubles. This checks the persistence
+   * boundary (loadShifts once, never init) and the observable metadata without a real browser. */
   assert.match(calendarSource, /import\s+\{\s*store\s*\}\s+from\s+['"]\.\.\/scripts\/models\.js['"]/);
   assert.doesNotMatch(calendarSource, /store\.init\s*\(/, 'calendar must not initialize ledger settlement/archive work');
   assert.match(calendarHtml, /<script\s+type=["']module["']\s+src=["']\.\/cal\.js["']/i);

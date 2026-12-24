@@ -7,6 +7,7 @@ const FONT_SCALE_KEY = 'timekeeper-font-scale';
 const themes = new Set(['forest', 'coastal', 'harvest', 'midnight', 'lavender', 'rose', 'slate', 'admin']);
 const fontScales = new Set([1, 1.15, 1.3, 1.5]);
 
+/* Applies only values from the allowlists to the controls. The shell calls this after a postMessage, while standalone pages call it after localStorage loading. */
 function applySettingsState(theme, fontScale) {
   if (themeSelect && themes.has(theme)) {
     themeSelect.value = theme;
@@ -17,6 +18,7 @@ function applySettingsState(theme, fontScale) {
   }
 }
 
+/* Loads appearance from same-origin storage when standalone; embedded settings instead ask the parent shell for its canonical state. */
 function requestSettingsState() {
   if (window.parent === window) {
     let theme = 'forest';
@@ -33,31 +35,45 @@ function requestSettingsState() {
     document.documentElement.dataset.theme = theme;
     return;
   }
-  window.parent.postMessage({ type: 'timekeeper-settings-request' }, window.location.origin);
+  try {
+    window.parent.postMessage({ type: 'timekeeper-settings-request' }, window.location.origin);
+  } catch (error) {
+    // Saved settings are still available directly from shared browser storage.
+    console.warn('Unable to request appearance settings from the workspace shell.', error);
+  }
 }
 
+/* Reads the selected controls, persists valid values locally, applies the theme immediately, and notifies the parent shell when embedded. */
 function sendSettingsUpdate() {
   // Native change listeners receive an Event, not a theme string. Always read
   // the selected control, and keep appearance independent of the owner session.
   const theme = themeSelect?.value;
   if (themes.has(theme)) document.documentElement.dataset.theme = theme;
   const selectedFontScale = fontScaleInputs.find(input => input.checked)?.value;
-  if (window.parent === window) {
-    try {
-      if (themes.has(theme)) window.localStorage.setItem(THEME_KEY, theme);
-      if (selectedFontScale && fontScales.has(Number(selectedFontScale))) {
-        window.localStorage.setItem(FONT_SCALE_KEY, String(Number(selectedFontScale)));
-      }
-    } catch (error) {
-      console.warn('Unable to save appearance settings in this browser.', error);
+  const numericFontScale = selectedFontScale ? Number(selectedFontScale) : undefined;
+  // The iframe and shell share same-origin storage. Save here first so the
+  // shell's storage listener can apply the selection even if postMessage is missed.
+  try {
+    if (themes.has(theme)) window.localStorage.setItem(THEME_KEY, theme);
+    if (numericFontScale !== undefined && fontScales.has(numericFontScale)) {
+      window.localStorage.setItem(FONT_SCALE_KEY, String(numericFontScale));
     }
+  } catch (error) {
+    console.warn('Unable to save appearance settings in this browser.', error);
+  }
+  if (window.parent === window) {
     return;
   }
-  window.parent.postMessage({
-    type: 'timekeeper-settings-update',
-    theme,
-    fontScale: selectedFontScale ? Number(selectedFontScale) : undefined
-  }, window.location.origin);
+  try {
+    window.parent.postMessage({
+      type: 'timekeeper-settings-update',
+      theme,
+      fontScale: numericFontScale
+    }, window.location.origin);
+  } catch (error) {
+    // Browser storage is the fallback path for the shell's storage listener.
+    console.warn('Unable to notify the workspace shell about appearance settings.', error);
+  }
 }
 
 themeSelect?.addEventListener('change', sendSettingsUpdate);
@@ -78,9 +94,10 @@ const restoreBackupButton = document.getElementById('restore-backup-btn');
 const backupStatus = document.getElementById('backup-status');
 let pendingBackup = null;
 
+/* Waits for the shared store to initialize before enabling export. Any collection load failure keeps export disabled to avoid producing an incomplete full backup. */
 async function loadBackupWorkspace() {
   try {
-    await store.init();
+    await store.ensureInitialized();
     if (store.loadFailures.length) {
       downloadBackupButton.disabled = true;
       backupStatus.textContent = 'Some workspace data could not be loaded. Retry the visible Firestore warning before downloading a full backup.';
@@ -94,6 +111,7 @@ async function loadBackupWorkspace() {
   }
 }
 
+/* Exports the store's full versioned backup as a dated JSON download, revoking the temporary object URL afterward. */
 downloadBackupButton?.addEventListener('click', () => {
   try {
     if (store.loadFailures.length) throw new Error('The workspace did not finish loading; retry before exporting.');
@@ -111,6 +129,7 @@ downloadBackupButton?.addEventListener('click', () => {
   }
 });
 
+/* Parses and previews a selected backup without writing data; only a successful preview populates pendingBackup and enables restore. */
 backupFileInput?.addEventListener('change', async () => {
   pendingBackup = null;
   restoreBackupButton.disabled = true;
@@ -139,6 +158,7 @@ backupFileInput?.addEventListener('change', async () => {
   }
 });
 
+/* Confirms the replacement scope, performs the store's atomic restore, and reports reload or failure status while preserving the pending file on error. */
 restoreBackupButton?.addEventListener('click', async () => {
   if (!pendingBackup) return;
   const preview = store.previewFullBackup(pendingBackup);

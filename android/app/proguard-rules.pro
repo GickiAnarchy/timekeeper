@@ -1,4 +1,5 @@
-# Add project specific ProGuard rules here.
+# Project-specific R8/ProGuard rules belong here. This file is supplied to
+# the release build by app/build.gradle, but minification is currently disabled.
 # You can control the set of applied configuration files using the
 # proguardFiles setting in build.gradle.
 #

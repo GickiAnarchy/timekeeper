@@ -1,5 +1,7 @@
+/* Shell layout stylesheet: ui.css supplies shared tokens/controls; this file positions application chrome and navigation. */
 @import url("./ui.css");
 
+/* The shell fills the viewport so the iframe can consume the remaining grid track. */
 html,
 body {
   width: 100%;
@@ -17,19 +19,20 @@ body.app-body.keyboard-open {
   overflow: hidden;
 }
 
+/* Desktop and mobile use the same two-level shell: navigation row, then workspace column. */
 .app-shell {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
-  gap: 16px;
+  gap: 10px;
   width: 100%;
   height: 100vh;
-  height: 100dvh;
   min-height: 0;
   padding: 16px;
   background: var(--canvas);
 }
 
+/* The sidebar is a compact top navigation bar; its absolutely positioned menu opens below it. */
 .sidebar {
   position: relative;
   z-index: 10;
@@ -45,6 +48,7 @@ body.app-body.keyboard-open {
   box-shadow: var(--shadow-soft);
 }
 
+/* Compact disclosure control that exposes page groups at every viewport size. */
 .nav-picker-toggle {
   display: flex;
   align-items: center;
@@ -148,10 +152,63 @@ body.app-body.keyboard-open {
 }
 
 .brand-copy small {
-  color: var(--muted);
+  /*color: var(--muted);*/
   font-size: 11px;
 }
 
+/* Decorative only; theme variables recolor the horizontal streak with each palette. */
+.nav-accent {
+  flex: 1 1 auto;
+  min-width: 16px;
+  height: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  box-shadow: 0 0 0 3px var(--green-soft), 0 2px 10px rgba(31, 78, 51, .2);
+  background: linear-gradient(90deg, var(--green), var(--green-deep));
+}
+
+.color-text {
+  font-size: 3rem;
+  font-weight: bold;
+  
+  /* 1. Create a wide multi-color gradient */
+  background: linear-gradient(90deg,
+      var(--ink-soft),
+      var(--green),
+      var(--green-soft),
+      var(--amber),
+      var(--ink),
+      var(--green-deep));
+  
+  filter: invert(1);
+  background-size: 300% 300%;
+  
+  /* 2. Clip the background to the shape of the text */
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  
+  /* 3. Slowly animate the gradient position */
+  animation: shiftGradient 11s ease infinite;
+}
+
+@keyframes shiftGradient {
+  0% {
+    background-position: 0% 50%;
+  }
+  
+  50% {
+    background-position: 100% 50%;
+  }
+  
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+/* The navigation panel overlays content rather than changing the iframe's available width. */
 .sidebar-nav {
   position: absolute;
   top: calc(100% + 8px);
@@ -174,6 +231,7 @@ body.app-body.keyboard-open {
   display: none;
 }
 
+/* Each group pairs one ARIA button with a collapsible page panel. */
 .nav-group {
   min-width: 0;
 }
@@ -234,6 +292,7 @@ body.app-body.keyboard-open {
   display: none;
 }
 
+/* Page buttons are route triggers; active styling is supplied by aria-current. */
 .nav-link {
   display: flex;
   align-items: center;
@@ -282,7 +341,7 @@ body.app-body.keyboard-open {
   line-height: 1;
 }
 
-
+/* Main chrome is a vertical grid: title bar, flexible iframe, and footer. */
 .app-main {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -295,6 +354,7 @@ body.app-body.keyboard-open {
   min-height: 0;
 }
 
+/* The title/date row describes the selected iframe route without entering the frame. */
 .topbar {
   display: flex;
   align-items: center;
@@ -340,6 +400,7 @@ body.app-body.keyboard-open {
   font-weight: 600;
 }
 
+/* Clip the same-origin iframe into the rounded application surface. */
 .workspace-frame {
   min-width: 0;
   min-height: 0;
@@ -362,13 +423,16 @@ body.app-body.keyboard-open {
 /* Three footer columns keep the Android download centered on wide screens. */
 .site-footer {
   display: grid;
+  border-top: 1px solid var(--ink-soft);
+  border-radius: 5px;
+  box-shadow: 0 -2px 2px var(--amber);
   /*grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);*/
   grid-template-columns: auto auto auto;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   padding: 9px 5px 0;
   color: #8b9891;
-  font-size: 9px;
+  font-size: 7px;
 }
 
 .site-footer-link {
@@ -424,19 +488,6 @@ body.app-body.keyboard-open {
   gap: 12px;
   min-width: 0;
   flex: 1;
-}
-
-/* Decorative only; theme variables recolor the horizontal streak with each palette. */
-.nav-accent {
-  flex: 1 1 auto;
-  min-width: 16px;
-  height: 6px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--green), var(--green-deep));
-  box-shadow: 0 0 0 3px var(--green-soft), 0 2px 10px rgba(31, 78, 51, .2);
 }
 
 .home-card::after {
@@ -548,6 +599,14 @@ body.app-body.keyboard-open {
   position: fixed;
   right: 1px;
   bottom: 0;
+}
+
+.hover-anim {
+  opacity: 0.1;
+  transition: opacity 1s linear;
+}
+
+.hover-anim:hover {
   opacity: 0.7;
 }
 
@@ -571,11 +630,12 @@ body.app-body.keyboard-open {
   display: none;
 }
 
+/* Tablet/phone layout keeps controls touch-sized and changes pages to a two-column grid. */
 @media (max-width: 820px) {
   body.app-body {
     overflow: hidden;
   }
-
+  
   .app-shell {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
@@ -585,53 +645,53 @@ body.app-body.keyboard-open {
     min-height: 0;
     padding: 8px;
   }
-
+  
   .sidebar {
     gap: 8px;
     padding: 4px 6px;
     border-radius: 14px;
   }
-
+  
   .brand {
     min-height: 44px;
     gap: 7px;
     padding: 0;
     border-bottom: 0;
   }
-
+  
   .brand-mark {
     width: 34px;
     height: 34px;
     flex-basis: 34px;
     border-radius: 11px;
   }
-
+  
   .sidebar-nav {
     gap: 5px;
     padding: 8px;
     width: min(360px, 100%);
   }
-
+  
   .nav-picker-toggle {
     min-width: 120px;
     min-height: 44px;
     gap: 7px;
     padding: 5px 8px;
   }
-
+  
   .nav-accent {
     display: none;
   }
-
+  
   .nav-group-toggle {
     min-height: 44px;
   }
-
+  
   .nav-group-pages {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
+  
   .nav-link {
     min-width: 0;
     min-height: 44px;
@@ -640,108 +700,109 @@ body.app-body.keyboard-open {
     border: 1px solid transparent;
     overflow-wrap: anywhere;
   }
-
+  
   .nav-link svg {
     width: 15px;
     height: 15px;
     flex-basis: 15px;
   }
-
+  
   .nav-link[aria-current="page"] {
     border-color: var(--green-line);
   }
-
+  
   .nav-arrow {
     display: none;
   }
-
+  
   .app-main {
     min-height: 0;
   }
-
+  
   .topbar {
     min-height: 58px;
     padding: 0 4px 10px;
   }
-
+  
   .topbar h1 {
     font-size: 18px;
   }
-
+  
   .workspace-frame {
     min-height: 0;
     border-radius: 16px;
   }
-
+  
   .workspace-frame iframe {
     min-height: 0;
   }
-
+  
   .site-footer {
     padding: 8px 3px 0;
   }
-
+  
   .app-body.keyboard-open .app-main {
     min-height: 0;
   }
-
+  
   .app-body.keyboard-open .workspace-frame,
   .app-body.keyboard-open .workspace-frame iframe {
     min-height: 0;
   }
 }
 
+/* Narrow phones wrap the title/footer and stack benefits while preserving route controls. */
 @media (max-width: 520px) {
   .brand-copy strong {
     font-size: 13px;
   }
-
+  
   .brand-copy small {
     font-size: 10px;
   }
-
+  
   .nav-picker-toggle {
     max-width: 52%;
   }
-
+  
   .topbar {
     flex-wrap: wrap;
     row-gap: 6px;
   }
-
+  
   .topbar-tools {
     gap: 5px;
   }
-
+  
   .topbar-date {
     padding: 7px 8px;
     font-size: 9px;
   }
-
+  
   .topbar-eyebrow {
     font-size: 8px;
   }
-
+  
   .home-benefits {
     grid-template-columns: 1fr;
     gap: 13px;
   }
-
+  
   .site-footer {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     row-gap: 6px;
   }
-
+  
   .site-footer-app-link {
     grid-column: 1 / -1;
     grid-row: 2;
   }
-
+  
   .site-footer-link {
     grid-column: 1;
     grid-row: 2;
   }
-
+  
   .site-footer-meta {
     grid-column: 2;
     grid-row: 2;
@@ -749,15 +810,16 @@ body.app-body.keyboard-open {
   }
 }
 
+/* Very narrow devices reduce decoration and use one navigation column to avoid clipping labels. */
 @media (max-width: 360px) {
   .brand-mark {
     display: none;
   }
-
+  
   .nav-picker-toggle {
     min-width: 0;
   }
-
+  
   .nav-group-pages {
     grid-template-columns: minmax(0, 1fr);
   }
