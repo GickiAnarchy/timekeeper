@@ -33,6 +33,19 @@
           </select>
         </label>
       </header>
+      <!-- The format applies to both the per-card download buttons and the full history export. -->
+      <section class="archive-download-controls" aria-label="Archive download options">
+        <label class="archive-download-format" for="archive-download-format">
+          Download format
+          <select id="archive-download-format">
+            <option value="xlsx" selected>Spreadsheet (.xlsx)</option>
+            <option value="csv">CSV (.csv)</option>
+            <option value="pdf">PDF statement</option>
+          </select>
+        </label>
+        <button id="download-all-archives" type="button" disabled>Download entire history</button>
+        <p class="archive-download-help">The full-history download includes every employee archive, even when this page is filtered.</p>
+      </section>
       <!--
         Status is an aria-live region for load/persistence feedback. The admin-only
         fieldset keeps retry maintenance available without exposing it as normal content.

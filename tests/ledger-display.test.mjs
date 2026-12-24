@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { signedLedgerAmount } from '../scripts/domain.mjs';
+import { signedLedgerAmount, sumLedgerHours } from '../scripts/domain.mjs';
 
 // Browser controller code is DOM-bound, so tests extract stable helper sections from source markers.
 const ledgerSource = readFileSync(new URL('../scripts/ledger.js', import.meta.url), 'utf8');
@@ -14,6 +14,10 @@ const { formatLedgerCsv, createLedgerCsvBlob, createLedgerWorkbookBlob } = new F
 const printSection = ledgerSource.match(/\/\/ LEDGER PRINT STATEMENT HELPER\n([\s\S]*?)\n\/\/ END LEDGER PRINT STATEMENT HELPER/);
 assert.ok(printSection, 'print statement helper should stay in ledger.js');
 const { createLedgerPrintDocument, saveLedgerPdfWithAppMint } = new Function('signedLedgerAmount', `${printSection[1]}\nreturn { createLedgerPrintDocument, saveLedgerPdfWithAppMint };`)(signedLedgerAmount);
+const archiveSource = readFileSync(new URL('../scripts/ledger-archive.js', import.meta.url), 'utf8');
+const archiveDataSection = archiveSource.match(/\/\/ ARCHIVE DOWNLOAD DATA HELPER\n([\s\S]*?)\n\/\/ END ARCHIVE DOWNLOAD DATA HELPER/);
+assert.ok(archiveDataSection, 'archive download data helper should stay in ledger-archive.js');
+const buildArchiveExportData = new Function('ledgerItemLabel', 'sumLedgerHours', `${archiveDataSection[1]}\nreturn buildArchiveExportData;`)(ledgerItemLabel, sumLedgerHours);
 
 
 // Test-side CRC validation checks ZIP integrity without importing browser-page code.
@@ -125,6 +129,67 @@ test('ledger CSV and XLSX export adjustments as negative amounts', async () => {
   assert.match(sheet, /<c r="F3" s="1"><v>-12\.50<\/v><\/c>/);
 });
 
+test('archive exports keep employee and archive context and order saved rows chronologically', async () => {
+  const archives = [
+    { id: 'archive-morgan', employeeName: 'Morgan Example', archivedAt: '2026-12-01T09:00:00.000Z', balanceCents: 0, status: 'pending' },
+    { id: 'archive-alex', employeeName: 'Alex Example', archivedAt: '2026-11-30T09:00:00.000Z', balanceCents: 0, status: 'archived' }
+  ];
+  const archiveRows = [
+    { id: 'morgan-entry', archiveId: 'archive-morgan', employeeId: 'morgan', index: 1, date: '2026-11-28', type: 'advance', hours: 0, amount: 5, notes: 'Cash advance' },
+    { id: 'alex-adjustment', archiveId: 'archive-alex', employeeId: 'alex', index: 2, date: '2026-11-30', type: 'adjustment', hours: 0, amount: 2, notes: 'Correction' },
+    { id: 'alex-normal', archiveId: 'archive-alex', employeeId: 'alex', index: 1, date: '2026-11-29', type: 'normal', hours: 2, amount: 20, notes: 'Shift pay' }
+  ];
+  const data = buildArchiveExportData(archives, archiveRows, ledgerItemLabel, sumLedgerHours);
+
+  assert.equal(data.archiveHistory, true);
+  assert.equal(data.archiveCount, 2);
+  assert.equal(data.owner, 'Entire ledger archive history');
+  assert.equal(data.totalHours, 2);
+  assert.equal(data.total, 0);
+  assert.deepEqual(data.entries.map(entry => entry.employeeName), ['Morgan Example', 'Alex Example', 'Alex Example']);
+  assert.deepEqual(data.entries.map(entry => entry.date), ['2026-11-28', '2026-11-29', '2026-11-30']);
+  assert.equal(data.entries[0].archiveDate, '2026-12-01T09:00:00.000Z');
+  assert.equal(data.entries[0].archiveStatus, 'Pending');
+  assert.equal(data.entries[1].archiveStatus, 'Archived');
+
+  const singleArchive = buildArchiveExportData([archives[1]], archiveRows, ledgerItemLabel, sumLedgerHours);
+  assert.equal(singleArchive.owner, 'Alex Example ledger archive');
+  assert.equal(singleArchive.archiveCount, 1);
+  assert.equal(singleArchive.entries.length, 2);
+});
+
+test('archive CSV, XLSX, and PDF include employee, archive-close date, and status', async () => {
+  const archives = [
+    { id: 'archive-one', employeeName: 'Alex Example', archivedAt: '2026-11-30T09:00:00.000Z', balanceCents: 0, status: 'archived' }
+  ];
+  const rows = [
+    { id: 'normal', archiveId: 'archive-one', employeeId: 'alex', index: 1, date: '2026-11-29', type: 'normal', hours: 2, amount: 20, notes: 'Shift pay' },
+    { id: 'adjustment', archiveId: 'archive-one', employeeId: 'alex', index: 2, date: '2026-11-30', type: 'adjustment', hours: 0, amount: 2, notes: 'Correction' }
+  ];
+  const data = buildArchiveExportData(archives, rows, ledgerItemLabel, sumLedgerHours);
+  const csv = formatLedgerCsv(data);
+  assert.ok(csv.startsWith('\uFEFF"Employee","Archive closed","Date","Item","Type","Hours","Amount ($)","Notes","Archive status"\r\n'));
+  assert.match(csv, /"Alex Example","2026-11-30T09:00:00\.000Z","2026-11-29","Hourly pay","Normal pay","2\.00","20\.00","Shift pay","Archived"/);
+  assert.match(csv, /"Alex Example","2026-11-30T09:00:00\.000Z","2026-11-30","Ledger adjustment","Adjustment","0\.00","-2\.00","Correction","Archived"/);
+
+  const files = readStoredZip(new Uint8Array(await createLedgerWorkbookBlob(data).arrayBuffer()));
+  const workbook = new TextDecoder().decode(files.get('xl/workbook.xml'));
+  const sheet = new TextDecoder().decode(files.get('xl/worksheets/sheet1.xml'));
+  assert.match(workbook, /Archived History/);
+  assert.match(sheet, /Alex Example/);
+  assert.match(sheet, /2026-11-30T09:00:00\.000Z/);
+  assert.match(sheet, /Archived/);
+  assert.match(sheet, /<c r="G3" s="1"><v>-2\.00<\/v><\/c>/);
+
+  const pdf = createLedgerPrintDocument(data, { autoPrint: false });
+  assert.match(pdf, /Archived Ledger History/);
+  assert.match(pdf, /Archive closed/);
+  assert.match(pdf, /Alex Example/);
+  assert.match(pdf, /Nov 30, 2026/);
+  assert.match(pdf, /Archive status|Status/);
+  assert.match(pdf, /letter landscape/);
+});
+
 test('PDF statement is polished, repeats headers, numbers pages where supported, and escapes saved text', () => {
   const html = createLedgerPrintDocument({
     owner: 'Alex <Example>', total: -12.5, totalHours: 4,
@@ -187,6 +252,9 @@ test('AppMint PDF helper saves a print-safe statement to Downloads with the supp
   assert.equal(request.options.save, 'downloads');
   assert.match(request.html, /Ledger Statement/);
   assert.doesNotMatch(request.html, /window\.print\(\)/);
+  await saveLedgerPdfWithAppMint({ owner: 'Entire ledger archive history', archiveHistory: true, entries: [] }, 'ledger-history', appMint);
+  assert.equal(request.options.landscape, true, 'archive PDFs use landscape pages for the wider history table');
+  assert.match(request.html, /Archive closed/);
 });
 
 test('ledger CSV includes a zeroed summary when there are no unassigned legacy entries', () => {

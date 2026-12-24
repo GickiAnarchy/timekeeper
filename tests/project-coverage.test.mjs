@@ -137,7 +137,8 @@ test('employee ledger saves AppMint PDFs directly to Downloads without opening a
   const script = readProjectFile('scripts', 'ledger.js');
   assert.match(script, /window\.AppMint\?\.pdf\?\.fromHtml/);
   assert.match(script, /saveLedgerPdfWithAppMint\(exportData, fileName, window\.AppMint\)/);
-  assert.match(script, /\{ fileName, pageSize: 'Letter', save: 'downloads' \}/);
+  assert.match(script, /const options = \{ fileName, pageSize: 'Letter', save: 'downloads' \}/);
+  assert.match(script, /if \(data\.archiveHistory\) options\.landscape = true/);
   assert.match(script, /ledgerDownloadFilename\(owner, 'pdf'\)/);
   assert.match(script, /PDF save failed:/);
 });
@@ -203,7 +204,15 @@ test('settled employee ledgers are archived and browsable without losing backup 
 
   assert.match(shell, /data-page="html\/ledger-archive\.html" data-title="Ledger archive"/);
   assert.match(archiveMarkup, /id="archive-employee-filter"/);
+  assert.match(archiveMarkup, /id="archive-download-format"/);
+  assert.match(archiveMarkup, /id="download-all-archives"[^>]*>Download entire history/);
   assert.match(archiveScript, /store\.ledgerArchiveRows/);
+  assert.match(archiveScript, /buildArchiveExportData/);
+  assert.match(archiveScript, /data-archive-download/);
+  assert.match(archiveScript, /createLedgerCsvBlob\(formatLedgerCsv\(exportData\)\)/);
+  assert.match(archiveScript, /createLedgerWorkbookBlob\(exportData\)/);
+  assert.match(archiveScript, /saveLedgerPdfWithAppMint\(exportData, fileName, window\.AppMint\)/);
+  assert.match(archiveScript, /openLedgerPrintWindow\(exportData\)/);
   assert.match(domain, /export function ledgerBalanceCents/);
   assert.match(model, /async archiveSettledLedger\(employeeId\)/);
   assert.match(model, /ledgerArchives/);

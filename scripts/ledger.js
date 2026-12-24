@@ -89,8 +89,13 @@ function csvCell(value, protectFormula = false) {
 
 // One rectangular, typed representation keeps CSV and XLSX exports in lockstep.
 // Build the shared rectangular row model consumed by CSV and OOXML so labels, amounts, totals, and order agree.
-function buildLedgerRows({ owner, entries, total, totalHours }) {
-  const rows = [{ values: ['Employee', 'Date', 'Item', 'Type', 'Hours', 'Amount ($)', 'Notes'], types: ['text', 'text', 'text', 'text', 'text', 'text', 'text'] }];
+function buildLedgerRows({ owner, entries, total, totalHours, archiveHistory = false }) {
+  // Archive exports need a per-row employee, archive close date, and status;
+  // ordinary employee-ledger downloads keep their original seven-column layout.
+  const headers = archiveHistory
+    ? ['Employee', 'Archive closed', 'Date', 'Item', 'Type', 'Hours', 'Amount ($)', 'Notes', 'Archive status']
+    : ['Employee', 'Date', 'Item', 'Type', 'Hours', 'Amount ($)', 'Notes'];
+  const rows = [{ values: headers, types: headers.map(() => 'text') }];
   for (const entry of entries) {
     const type = String(entry.type || '').toLowerCase();
     let typeLabel = 'Unspecified';
@@ -100,13 +105,28 @@ function buildLedgerRows({ owner, entries, total, totalHours }) {
     else if (type === 'general') typeLabel = 'Other credit';
     else if (type) typeLabel = type.charAt(0).toUpperCase() + type.slice(1);
     const signedAmount = signedLedgerAmount(entry);
-    rows.push({
+    rows.push(archiveHistory ? {
+      values: [entry.employeeName || owner, entry.archiveDate || '', entry.date || '', entry.itemLabel || 'Ledger item', typeLabel,
+        Number(entry.hours || 0), signedAmount, String(entry.notes || '').trim(), entry.archiveStatus || 'Archived'],
+      types: ['text', 'text', 'text', 'text', 'text', 'number', 'number', 'text', 'text']
+    } : {
       values: [owner, entry.date || '', entry.itemLabel || 'Ledger item', typeLabel, Number(entry.hours || 0), signedAmount, String(entry.notes || '').trim()],
       types: ['text', 'text', 'text', 'text', 'number', 'number', 'text']
     });
   }
-  rows.push({ values: ['', '', 'Balance', '', '', total, ''], types: ['text', 'text', 'text', 'text', 'text', 'number', 'text'] });
-  rows.push({ values: ['', '', 'Total hours', '', totalHours, '', ''], types: ['text', 'text', 'text', 'text', 'number', 'text', 'text'] });
+  if (archiveHistory) {
+    const balanceRow = Array(headers.length).fill('');
+    balanceRow[3] = 'Closing balance';
+    balanceRow[6] = total;
+    const hoursRow = Array(headers.length).fill('');
+    hoursRow[3] = 'Total hours';
+    hoursRow[5] = totalHours;
+    rows.push({ values: balanceRow, types: balanceRow.map((_, index) => index === 6 ? 'number' : 'text') });
+    rows.push({ values: hoursRow, types: hoursRow.map((_, index) => index === 5 ? 'number' : 'text') });
+  } else {
+    rows.push({ values: ['', '', 'Balance', '', '', total, ''], types: ['text', 'text', 'text', 'text', 'text', 'number', 'text'] });
+    rows.push({ values: ['', '', 'Total hours', '', totalHours, '', ''], types: ['text', 'text', 'text', 'text', 'number', 'text', 'text'] });
+  }
   return rows;
 }
 
@@ -116,7 +136,8 @@ function formatLedgerCsv(data) {
   // Keep a single rectangular table so it opens cleanly in Sheets and Excel.
   const csvRows = rows.map(row => row.values.map((cell, index) => {
     const value = row.types[index] === 'number' ? Number(cell).toFixed(2) : cell;
-    return csvCell(value, index !== 4 && index !== 5);
+    // Protect text no matter which export layout supplied the cell, while preserving real negative numbers as numeric values.
+    return csvCell(value, row.types[index] !== 'number');
   }).join(','));
   return `\uFEFF${csvRows.join('\r\n')}\r\n`;
 }
@@ -180,6 +201,13 @@ function zipStored(files) {
 // Build the minimal Excel-compatible OOXML package, then delegate ZIP framing; no persistence side effects.
 function createLedgerWorkbookBlob(data) {
   const rows = buildLedgerRows(data);
+  // Match column widths and the worksheet tab name to the selected export kind.
+  const archiveHistory = data.archiveHistory === true;
+  const sheetName = archiveHistory ? 'Archived History' : 'Employee Ledger';
+  const columnWidths = archiveHistory ? [22, 20, 13, 22, 14, 12, 14, 38, 14] : [24, 13, 18, 18, 14, 14, 48];
+  const columnMarkup = columnWidths.map((width, index) =>
+    `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`
+  ).join('');
   const sheetRows = rows.map((row, rowIndex) => `<row r="${rowIndex + 1}">${row.values.map((value, colIndex) => {
     const ref = `${String.fromCharCode(65 + colIndex)}${rowIndex + 1}`;
     if (row.types[colIndex] === 'number') return `<c r="${ref}" s="1"><v>${Number(value).toFixed(2)}</v></c>`;
@@ -189,11 +217,11 @@ function createLedgerWorkbookBlob(data) {
   const files = [
     ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
     ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
-    ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Employee Ledger" sheetId="1" r:id="rId1"/></sheets></workbook>'],
+    ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${sheetName}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
     ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
     // OOXML needs a Normal base style plus explicit cell XFs; alignment here makes headers and long notes readable in Sheets/Excel.
     ['xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
-    ['xl/worksheets/sheet1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0" tabSelected="1"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="24" customWidth="1"/><col min="2" max="2" width="13" customWidth="1"/><col min="3" max="4" width="18" customWidth="1"/><col min="5" max="6" width="14" customWidth="1"/><col min="7" max="7" width="48" customWidth="1"/></cols><sheetData>${sheetRows}</sheetData></worksheet>`]
+    ['xl/worksheets/sheet1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0" tabSelected="1"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${columnMarkup}</cols><sheetData>${sheetRows}</sheetData></worksheet>`]
   ];
   return zipStored(files);
 }
@@ -213,6 +241,14 @@ function formatPrintMoney(value) {
   const amount = Number(value || 0);
   if (!Number.isFinite(amount)) return '$0.00';
   return `${amount < 0 ? '−' : ''}$${Math.abs(amount).toFixed(2)}`;
+}
+
+// Format the archive header timestamp for a human-readable PDF table cell.
+function formatPrintArchiveDate(value) {
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime())
+    ? date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+    : String(value || 'Unknown date');
 }
 
 // Called once per entry by sortLedgerEntriesForPrint. This turns a stored ledger
@@ -272,17 +308,29 @@ function sortLedgerEntriesForPrint(entries = []) {
 // openLedgerPrintWindow, and the AppMint Android path calls it through
 // saveLedgerPdfWithAppMint. It delegates only row ordering to
 // sortLedgerEntriesForPrint; balances and hours are passed in unchanged.
-function createLedgerPrintDocument({ owner, entries = [], total = 0, totalHours = 0, statementDate = new Date() }, { autoPrint = true } = {}) {
+function createLedgerPrintDocument({ owner, entries = [], total = 0, totalHours = 0, statementDate = new Date(), archiveHistory = false, archiveCount = 0 }, { autoPrint = true } = {}) {
+  const documentLabel = archiveHistory ? 'Archived Ledger History' : 'Ledger Statement';
+  const sectionLabel = archiveHistory ? 'Ledger Archive' : 'Employee Ledger';
   const safeOwner = escapePrintHtml(owner || 'Employee ledger');
   const parsedDate = statementDate instanceof Date ? statementDate : new Date(statementDate);
   const dateLabel = Number.isNaN(parsedDate.getTime())
     ? 'Unknown date'
     : parsedDate.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
   const safeDate = escapePrintHtml(dateLabel);
-  const safeTitle = escapePrintHtml(`Ledger Statement - ${owner || 'Employee'} - ${dateLabel}`);
+  const safeTitle = escapePrintHtml(`${documentLabel} - ${owner || 'Employee'} - ${dateLabel}`);
   const safeHours = Number.isFinite(Number(totalHours)) ? Number(totalHours).toFixed(2) : '0.00';
   // Build the PDF's rows from a sorted copy without changing the caller's data.
   const orderedEntries = sortLedgerEntriesForPrint(entries);
+  const columnsMarkup = archiveHistory
+    ? '<col class="employee"><col class="archive-date"><col class="date"><col class="item"><col class="type"><col class="hours"><col class="amount"><col class="notes"><col class="status">'
+    : '<col class="date"><col class="item"><col class="type"><col class="hours"><col class="amount"><col class="notes">';
+  const headersMarkup = archiveHistory
+    ? '<th>Employee</th><th>Archive closed</th><th>Date</th><th>Entry</th><th>Type</th><th class="numeric">Hours</th><th class="numeric">Amount</th><th>Notes</th><th>Status</th>'
+    : '<th>Date</th><th>Entry</th><th>Type</th><th class="numeric">Hours</th><th class="numeric">Amount</th><th>Notes</th>';
+  const columnCount = archiveHistory ? 9 : 6;
+  const emptyMessage = archiveHistory
+    ? 'No archived ledger entries are available for this selection.'
+    : 'No ledger entries for this employee yet.';
   const rowMarkup = orderedEntries.length ? orderedEntries.map(entry => {
     const type = String(entry.type || '').toLowerCase();
     const typeLabel = entry.sourceShiftId && type === 'normal'
@@ -292,8 +340,12 @@ function createLedgerPrintDocument({ owner, entries = [], total = 0, totalHours 
     const signedAmount = signedLedgerAmount(entry);
     const amountClass = signedAmount < 0 ? 'amount-negative' : 'amount-positive';
     const hours = Number(entry.hours || 0);
-    return `<tr class="${rowClass}"><td>${escapePrintHtml(entry.date || 'Undated')}</td><td>${escapePrintHtml(entry.itemLabel || 'Ledger item')}</td><td><span class="type-pill ${typeClass}">${escapePrintHtml(typeLabel)}</span></td><td class="numeric">${Number.isFinite(hours) ? hours.toFixed(2) : '0.00'}</td><td class="numeric ${amountClass}">${formatPrintMoney(signedAmount)}</td><td class="notes">${escapePrintHtml(String(entry.notes || '').trim()) || '—'}</td></tr>`;
-  }).join('') : '<tr><td class="empty-row" colspan="6">No ledger entries for this employee yet.</td></tr>';
+    const archiveCells = archiveHistory
+      ? `<td>${escapePrintHtml(entry.employeeName || 'Unknown employee')}</td><td>${escapePrintHtml(formatPrintArchiveDate(entry.archiveDate))}</td>`
+      : '';
+    const statusCell = archiveHistory ? `<td>${escapePrintHtml(entry.archiveStatus || 'Archived')}</td>` : '';
+    return `<tr class="${rowClass}">${archiveCells}<td>${escapePrintHtml(entry.date || 'Undated')}</td><td>${escapePrintHtml(entry.itemLabel || 'Ledger item')}</td><td><span class="type-pill ${typeClass}">${escapePrintHtml(typeLabel)}</span></td><td class="numeric">${Number.isFinite(hours) ? hours.toFixed(2) : '0.00'}</td><td class="numeric ${amountClass}">${formatPrintMoney(signedAmount)}</td><td class="notes">${escapePrintHtml(String(entry.notes || '').trim()) || '—'}</td>${statusCell}</tr>`;
+  }).join('') : `<tr><td class="empty-row" colspan="${columnCount}">${emptyMessage}</td></tr>`;
   // AppMint renders this document offscreen; avoid triggering a second print dialog there.
   const printScript = autoPrint
     ? '<script>document.getElementById("print-again").addEventListener("click", () => window.print()); document.getElementById("close-preview").addEventListener("click", () => window.close()); window.addEventListener("load", () => window.setTimeout(() => { window.focus(); window.print(); }, 150));</script>'
@@ -302,7 +354,7 @@ function createLedgerPrintDocument({ owner, entries = [], total = 0, totalHours 
   return `<!doctype html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${safeTitle}</title>
 <style>
-@page { size: letter portrait; margin: 0.62in 0.5in 0.72in; @bottom-right { content: "Page " counter(page) " of " counter(pages); color: #66756c; font: 8pt Arial, sans-serif; } }
+@page { size: letter ${archiveHistory ? 'landscape' : 'portrait'}; margin: 0.62in 0.5in 0.72in; @bottom-right { content: "Page " counter(page) " of " counter(pages); color: #66756c; font: 8pt Arial, sans-serif; } }
 * { box-sizing: border-box; }
 body { margin: 0; color: #17231b; background: #f3f6f3; font: 10pt/1.45 Arial, Helvetica, sans-serif; }
 .screen-only { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px max(18px, calc((100% - 1000px) / 2)); color: #34463a; background: #e8efe9; }
@@ -325,6 +377,8 @@ h1 { margin: 0; font-size: 23pt; letter-spacing: -.04em; }
 h2 { margin: 0 0 10px; font-size: 12pt; }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 col.date { width: 13%; } col.item { width: 19%; } col.type { width: 14%; } col.hours { width: 10%; } col.amount { width: 15%; } col.notes { width: 29%; }
+col.employee { width: 14%; } col.archive-date { width: 12%; } col.status { width: 6%; }
+table.archive-history-table col.employee { width: 14%; } table.archive-history-table col.archive-date { width: 12%; } table.archive-history-table col.date { width: 9%; } table.archive-history-table col.item { width: 14%; } table.archive-history-table col.type { width: 10%; } table.archive-history-table col.hours { width: 8%; } table.archive-history-table col.amount { width: 10%; } table.archive-history-table col.notes { width: 17%; } table.archive-history-table col.status { width: 6%; }
 thead { display: table-header-group; }
 th { padding: 8px 7px; color: #fff; background: #285a3c; font-size: 7.5pt; letter-spacing: .06em; text-align: left; text-transform: uppercase; }
 td { padding: 8px 7px; vertical-align: top; border-bottom: 1px solid #e4e9e5; overflow-wrap: anywhere; }
@@ -345,19 +399,22 @@ tbody tr.is-adjustment { background: #fff8e9; }
 @media screen and (max-width: 700px) { .screen-only { align-items: flex-start; flex-direction: column; padding: 12px; } main { margin: 12px; padding: 18px; } .statement-heading { flex-direction: column; } .summary { grid-template-columns: 1fr; } table { min-width: 780px; } .table-wrap { overflow-x: auto; } }
 </style></head><body>
 <div class="screen-only"><p>Page numbers appear in supported browsers. Otherwise, enable “Headers and footers” in the print dialog.</p><div><button type="button" id="print-again">Print / Save PDF</button> <button class="secondary" type="button" id="close-preview">Close preview</button></div></div>
-<main><header class="statement-heading"><div><p class="eyebrow">Timekeeper · Employee Ledger</p><h1>Ledger Statement</h1><p class="employee-name">${safeOwner}</p></div><div class="statement-date"><span>Statement date</span><strong>${safeDate}</strong></div></header>
-<section class="summary" aria-label="Ledger summary"><div class="summary-card ${Number(total) < 0 ? 'balance-negative' : 'balance-positive'}"><span>Balance</span><strong>${formatPrintMoney(total)}</strong></div><div class="summary-card"><span>Total hours</span><strong>${safeHours}</strong></div><div class="summary-card"><span>Entries</span><strong>${orderedEntries.length}</strong></div></section>
-<h2>Ledger entries</h2><div class="table-wrap"><table aria-label="Employee ledger entries"><colgroup><col class="date"><col class="item"><col class="type"><col class="hours"><col class="amount"><col class="notes"></colgroup><thead><tr><th>Date</th><th>Entry</th><th>Type</th><th class="numeric">Hours</th><th class="numeric">Amount</th><th>Notes</th></tr></thead><tbody>${rowMarkup}</tbody></table></div>
-<p class="statement-footer">Prepared from the selected employee ledger. Advances and adjustments are shown as deductions.</p></main>
+<main><header class="statement-heading"><div><p class="eyebrow">Timekeeper · ${sectionLabel}</p><h1>${documentLabel}</h1><p class="employee-name">${safeOwner}</p></div><div class="statement-date"><span>Statement date</span><strong>${safeDate}</strong></div></header>
+<section class="summary" aria-label="Ledger summary"><div class="summary-card ${Number(total) < 0 ? 'balance-negative' : 'balance-positive'}"><span>${archiveHistory ? 'Closing balance' : 'Balance'}</span><strong>${formatPrintMoney(total)}</strong></div><div class="summary-card"><span>Total hours</span><strong>${safeHours}</strong></div><div class="summary-card"><span>${archiveHistory ? 'Archive records' : 'Entries'}</span><strong>${archiveHistory ? Number(archiveCount || 0) : orderedEntries.length}</strong></div></section>
+<h2>${archiveHistory ? 'Archived entries' : 'Ledger entries'}</h2><div class="table-wrap"><table class="${archiveHistory ? 'archive-history-table' : ''}" aria-label="${archiveHistory ? 'Archived ledger history' : 'Employee ledger entries'}"><colgroup>${columnsMarkup}</colgroup><thead><tr>${headersMarkup}</tr></thead><tbody>${rowMarkup}</tbody></table></div>
+<p class="statement-footer">${archiveHistory ? 'This file contains read-only archived ledger snapshots. Advances and adjustments are shown as deductions.' : 'Prepared from the selected employee ledger. Advances and adjustments are shown as deductions.'}</p></main>
 ${printScript}
 </body></html>`;
 }
 
 async function saveLedgerPdfWithAppMint(data, fileName, appMint) {
   if (typeof appMint?.pdf?.fromHtml !== 'function') return null;
+  // Preserve the active ledger's portrait options and widen only archive tables.
+  const options = { fileName, pageSize: 'Letter', save: 'downloads' };
+  if (data.archiveHistory) options.landscape = true;
   return appMint.pdf.fromHtml(
     createLedgerPrintDocument(data, { autoPrint: false }),
-    { fileName, pageSize: 'Letter', save: 'downloads' }
+    options
   );
 }
 
@@ -416,6 +473,9 @@ function makeAdminControlGroup(className, label) {
 
 // Page entry point: load store data, cache controls, wire events, then render; persistence stays in store methods.
 document.addEventListener('DOMContentLoaded', async () => {
+  // The archive page imports the pure export helpers below, but has no active-ledger form to initialize.
+  if (!document.getElementById('ledger-form')) return;
+
   await store.loadPageData({
     employees: true,
     customers: true,
@@ -1124,3 +1184,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   mobileList.addEventListener('click', handleLedgerAction);
   document.getElementById('ledger-calendar-view').addEventListener('click', handleLedgerAction);
 });
+
+// Let the archive page reuse the existing tested formats without copying the export implementations.
+export {
+  ledgerItemLabel,
+  formatLedgerCsv,
+  createLedgerCsvBlob,
+  createLedgerWorkbookBlob,
+  createLedgerPrintDocument,
+  saveLedgerPdfWithAppMint,
+  openLedgerPrintWindow,
+  ledgerDownloadFilename
+};
