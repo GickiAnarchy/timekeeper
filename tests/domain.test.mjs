@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   actualShiftHours,
   ledgerBalanceCents,
+  ledgerFinancialTotals,
   signedLedgerAmount,
   makeShiftLedgerEntryData,
   makeShiftInvoiceLine,
@@ -85,6 +86,25 @@ test('ledger balances are calculated in integer cents with adjustments and advan
   ]), 1);
   assert.equal(ledgerBalanceCents([{ type: 'adjustment', amount: 8.5 }]), -850);
   assert.equal(signedLedgerAmount({ type: 'adjustment', amount: -8.5 }), -8.5);
+});
+
+// Regression case: downloads can report credits, deduction magnitudes, and the net after all deductions separately.
+test('ledger financial totals separate money, advances and adjustments, and net after deductions', () => {
+  assert.deepEqual(ledgerFinancialTotals([
+    { type: 'normal', amount: 100.10 },
+    { type: 'general', amount: 2.25 },
+    { type: 'advance', amount: 12.35 },
+    { type: 'adjustment', amount: -1.00 }
+  ]), {
+    totalMoney: 102.35,
+    totalDeductions: 13.35,
+    totalAfterDeductions: 89.00
+  });
+  assert.deepEqual(ledgerFinancialTotals([]), {
+    totalMoney: 0,
+    totalDeductions: 0,
+    totalAfterDeductions: 0
+  });
 });
 
 // Regression case: saved non-work shifts may use equal times while work shifts still need positive duration.

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { signedLedgerAmount, sumLedgerHours } from '../scripts/domain.mjs';
+import { signedLedgerAmount, sumLedgerHours, ledgerFinancialTotals } from '../scripts/domain.mjs';
 
 // Browser controller code is DOM-bound, so tests extract stable helper sections from source markers.
 const ledgerSource = readFileSync(new URL('../scripts/ledger.js', import.meta.url), 'utf8');
@@ -10,10 +10,10 @@ assert.ok(labelSection, 'display label helper should stay in ledger.js');
 const ledgerItemLabel = new Function(`${labelSection[1]}\nreturn ledgerItemLabel;`)();
 const csvSection = ledgerSource.match(/\/\/ LEDGER CSV EXPORT HELPER\n([\s\S]*?)\n\/\/ END LEDGER CSV EXPORT HELPER/);
 assert.ok(csvSection, 'CSV export helper should stay in ledger.js');
-const { formatLedgerCsv, createLedgerCsvBlob, createLedgerWorkbookBlob } = new Function('signedLedgerAmount', `${csvSection[1]}\nreturn { formatLedgerCsv, createLedgerCsvBlob, createLedgerWorkbookBlob };`)(signedLedgerAmount);
+const { formatLedgerCsv, createLedgerCsvBlob, createLedgerWorkbookBlob } = new Function('signedLedgerAmount', 'ledgerFinancialTotals', `${csvSection[1]}\nreturn { formatLedgerCsv, createLedgerCsvBlob, createLedgerWorkbookBlob };`)(signedLedgerAmount, ledgerFinancialTotals);
 const printSection = ledgerSource.match(/\/\/ LEDGER PRINT STATEMENT HELPER\n([\s\S]*?)\n\/\/ END LEDGER PRINT STATEMENT HELPER/);
 assert.ok(printSection, 'print statement helper should stay in ledger.js');
-const { createLedgerPrintDocument, saveLedgerPdfWithAppMint } = new Function('signedLedgerAmount', `${printSection[1]}\nreturn { createLedgerPrintDocument, saveLedgerPdfWithAppMint };`)(signedLedgerAmount);
+const { createLedgerPrintDocument, saveLedgerPdfWithAppMint } = new Function('signedLedgerAmount', 'ledgerFinancialTotals', `${printSection[1]}\nreturn { createLedgerPrintDocument, saveLedgerPdfWithAppMint };`)(signedLedgerAmount, ledgerFinancialTotals);
 const archiveSource = readFileSync(new URL('../scripts/ledger-archive.js', import.meta.url), 'utf8');
 const archiveDataSection = archiveSource.match(/\/\/ ARCHIVE DOWNLOAD DATA HELPER\n([\s\S]*?)\n\/\/ END ARCHIVE DOWNLOAD DATA HELPER/);
 assert.ok(archiveDataSection, 'archive download data helper should stay in ledger-archive.js');
@@ -99,18 +99,17 @@ test('ledger CSV includes spreadsheet columns, readable entries, signed advances
     owner: 'Alex Example',
     total: 125.5,
     totalHours: 8.25,
-    entries: [{
-      itemLabel: 'Cash advance',
-      date: '2026-11-03',
-      type: 'advance',
-      hours: 0,
-      amount: 25,
-      notes: 'Fuel, "reimbursement"'
-    }]
+    entries: [
+      { itemLabel: 'Hourly pay', date: '2026-11-02', type: 'normal', hours: 8.25, amount: 155.5, notes: 'Weekly wages' },
+      { itemLabel: 'Cash advance', date: '2026-11-03', type: 'advance', hours: 0, amount: 25, notes: 'Fuel, "reimbursement"' },
+      { itemLabel: 'Ledger adjustment', date: '2026-11-04', type: 'adjustment', hours: 0, amount: 5, notes: 'Correction' }
+    ]
   });
   assert.ok(csv.startsWith('\uFEFF"Employee","Date","Item","Type","Hours","Amount ($)","Notes"\r\n'));
   assert.match(csv, /"Alex Example","2026-11-03","Cash advance","Advance","0\.00","-25\.00","Fuel, ""reimbursement"""\r\n/);
-  assert.match(csv, /"","","Balance","","","125\.50",""\r\n/);
+  assert.match(csv, /"","","Total money \(before deductions\)","","","155\.50",""\r\n/);
+  assert.match(csv, /"","","Total advances\/adjustments \(deductions\)","","","-30\.00",""\r\n/);
+  assert.match(csv, /"","","Total after all deductions \(balance\)","","","125\.50",""\r\n/);
   assert.match(csv, /"","","Total hours","","8\.25","",""\r\n/);
 });
 
@@ -121,12 +120,16 @@ test('ledger CSV and XLSX export adjustments as negative amounts', async () => {
   };
   const csv = formatLedgerCsv(data);
   assert.match(csv, /"Alex Example","2026-11-05","Ledger adjustment","Adjustment","0\.00","-12\.50","Correction"/);
-  assert.match(csv, /"","","Balance","","","-12\.50",""/);
+  assert.match(csv, /"","","Total money \(before deductions\)","","","0\.00",""/);
+  assert.match(csv, /"","","Total advances\/adjustments \(deductions\)","","","-12\.50",""/);
+  assert.match(csv, /"","","Total after all deductions \(balance\)","","","-12\.50",""/);
 
   const files = readStoredZip(new Uint8Array(await createLedgerWorkbookBlob(data).arrayBuffer()));
   const sheet = new TextDecoder().decode(files.get('xl/worksheets/sheet1.xml'));
   assert.match(sheet, /<c r="F2" s="1"><v>-12\.50<\/v><\/c>/);
-  assert.match(sheet, /<c r="F3" s="1"><v>-12\.50<\/v><\/c>/);
+  assert.match(sheet, /<c r="F3" s="1"><v>0\.00<\/v><\/c>/);
+  assert.match(sheet, /<c r="F4" s="1"><v>-12\.50<\/v><\/c>/);
+  assert.match(sheet, /<c r="F5" s="1"><v>-12\.50<\/v><\/c>/);
 });
 
 test('archive exports keep employee and archive context and order saved rows chronologically', async () => {
@@ -171,6 +174,9 @@ test('archive CSV, XLSX, and PDF include employee, archive-close date, and statu
   assert.ok(csv.startsWith('\uFEFF"Employee","Archive closed","Date","Item","Type","Hours","Amount ($)","Notes","Archive status"\r\n'));
   assert.match(csv, /"Alex Example","2026-11-30T09:00:00\.000Z","2026-11-29","Hourly pay","Normal pay","2\.00","20\.00","Shift pay","Archived"/);
   assert.match(csv, /"Alex Example","2026-11-30T09:00:00\.000Z","2026-11-30","Ledger adjustment","Adjustment","0\.00","-2\.00","Correction","Archived"/);
+  assert.match(csv, /"","","","Total money \(before deductions\)","","","20\.00","",""\r\n/);
+  assert.match(csv, /"","","","Total advances\/adjustments \(deductions\)","","","-2\.00","",""\r\n/);
+  assert.match(csv, /"","","","Total after all deductions","","","18\.00","",""\r\n/);
 
   const files = readStoredZip(new Uint8Array(await createLedgerWorkbookBlob(data).arrayBuffer()));
   const workbook = new TextDecoder().decode(files.get('xl/workbook.xml'));
@@ -180,6 +186,9 @@ test('archive CSV, XLSX, and PDF include employee, archive-close date, and statu
   assert.match(sheet, /2026-11-30T09:00:00\.000Z/);
   assert.match(sheet, /Archived/);
   assert.match(sheet, /<c r="G3" s="1"><v>-2\.00<\/v><\/c>/);
+  assert.match(sheet, /<c r="G4" s="1"><v>20\.00<\/v><\/c>/);
+  assert.match(sheet, /<c r="G5" s="1"><v>-2\.00<\/v><\/c>/);
+  assert.match(sheet, /<c r="G6" s="1"><v>18\.00<\/v><\/c>/);
 
   const pdf = createLedgerPrintDocument(data, { autoPrint: false });
   assert.match(pdf, /Archived Ledger History/);
@@ -187,6 +196,9 @@ test('archive CSV, XLSX, and PDF include employee, archive-close date, and statu
   assert.match(pdf, /Alex Example/);
   assert.match(pdf, /Nov 30, 2026/);
   assert.match(pdf, /Archive status|Status/);
+  assert.match(pdf, /Total money \(before deductions\)[\s\S]*?\$20\.00/);
+  assert.match(pdf, /Total advances\/adjustments \(deductions\)[\s\S]*?−\$2\.00/);
+  assert.match(pdf, /Total after all deductions[\s\S]*?\$18\.00/);
   assert.match(pdf, /letter landscape/);
 });
 
@@ -199,7 +211,9 @@ test('PDF statement is polished, repeats headers, numbers pages where supported,
   const appMintHtml = createLedgerPrintDocument({ owner: 'Alex Example' }, { autoPrint: false });
   assert.match(html, /Ledger Statement/);
   assert.match(html, /Alex &lt;Example&gt;/);
-  assert.match(html, /Balance[\s\S]*?−\$12\.50/);
+  assert.match(html, /Total money \(before deductions\)[\s\S]*?\$0\.00/);
+  assert.match(html, /Total advances\/adjustments \(deductions\)[\s\S]*?−\$12\.50/);
+  assert.match(html, /Total after all deductions[\s\S]*?−\$12\.50/);
   assert.match(html, /Total hours[\s\S]*?4\.00/);
   assert.match(html, /Statement date/);
   assert.match(html, /type-adjustment/);
@@ -264,7 +278,9 @@ test('ledger CSV includes a zeroed summary when there are no unassigned legacy e
     totalHours: 0,
     entries: []
   });
-  assert.match(csv, /"","","Balance","","","0\.00",""\r\n/);
+  assert.match(csv, /"","","Total money \(before deductions\)","","","0\.00",""\r\n/);
+  assert.match(csv, /"","","Total advances\/adjustments \(deductions\)","","","0\.00",""\r\n/);
+  assert.match(csv, /"","","Total after all deductions \(balance\)","","","0\.00",""\r\n/);
   assert.match(csv, /"","","Total hours","","0\.00","",""\r\n/);
 });
 
@@ -320,7 +336,7 @@ test('CSV repairs common mojibake and invisible controls while preserving genuin
 
 test('XLSX is a real UTF-8 OOXML ZIP with typed values, safe text, and exact Unicode', async () => {
   const blob = createLedgerWorkbookBlob({
-    owner: 'José 👩‍🔧 שלום', total: 125.5, totalHours: 8.25,
+    owner: 'José 👩‍🔧 שלום', total: -25, totalHours: 1.2,
     entries: [{ itemLabel: '=2+2 & <repair>', date: '2026-11-03', type: 'advance', hours: 1.2, amount: 25, notes: 'café 😀\u0001 RTL שלום' }]
   });
   assert.equal(blob.type, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -335,8 +351,10 @@ test('XLSX is a real UTF-8 OOXML ZIP with typed values, safe text, and exact Uni
   assert.match(sheet, /café 😀 RTL שלום/);
   assert.match(sheet, /<c r="E2" s="1"><v>1\.20<\/v><\/c>/);
   assert.match(sheet, /<c r="F2" s="1"><v>-25\.00<\/v><\/c>/);
-  assert.match(sheet, /<c r="F3" s="1"><v>125\.50<\/v><\/c>/);
-  assert.match(sheet, /<c r="E4" s="1"><v>8\.25<\/v><\/c>/);
+  assert.match(sheet, /<c r="F3" s="1"><v>0\.00<\/v><\/c>/);
+  assert.match(sheet, /<c r="F4" s="1"><v>-25\.00<\/v><\/c>/);
+  assert.match(sheet, /<c r="F5" s="1"><v>-25\.00<\/v><\/c>/);
+  assert.match(sheet, /<c r="E6" s="1"><v>1\.20<\/v><\/c>/);
   assert.match(sheet, /<c r="A1" s="2"/);
   assert.match(sheet, /<c r="G1" s="2"/);
   assert.doesNotMatch(sheet, /\u0001/);

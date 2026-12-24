@@ -60,6 +60,23 @@ export function ledgerBalanceCents(entries = []) {
   }, 0);
 }
 
+/** Split ledger amounts into gross non-deduction money, deduction magnitudes, and net after deductions using integer cents. */
+export function ledgerFinancialTotals(entries = []) {
+  const totals = (Array.isArray(entries) ? entries : []).reduce((sum, entry) => {
+    const type = String(entry?.type || '').toLowerCase();
+    const amountCents = Math.round(signedLedgerAmount(entry) * 100);
+    if (type === 'advance' || type === 'adjustment') sum.deductionsCents += Math.abs(amountCents);
+    else sum.moneyCents += amountCents;
+    return sum;
+  }, { moneyCents: 0, deductionsCents: 0 });
+
+  return {
+    totalMoney: totals.moneyCents / 100,
+    totalDeductions: totals.deductionsCents / 100,
+    totalAfterDeductions: (totals.moneyCents - totals.deductionsCents) / 100
+  };
+}
+
 /** Parse only the strict date-time shapes accepted by shift persistence, rejecting loose Date.parse input. */
 function validShiftDate(value) {
   const source = typeof value?.toDate === 'function' ? value.toDate() : value;

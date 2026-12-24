@@ -3,7 +3,7 @@ import {
   populateEmployeeDropdowns,
   compareByFirstName
 } from './models.js';
-import { sortLedgerEntriesByDate, sumLedgerHours, ledgerBalanceCents, signedLedgerAmount } from './domain.mjs';
+import { sortLedgerEntriesByDate, sumLedgerHours, ledgerBalanceCents, signedLedgerAmount, ledgerFinancialTotals } from './domain.mjs';
 import { initializeTableSorting, sortTableRows } from './table-sort.mjs';
 import { calendarDateKey, setupCalendarDisplay } from './calendar-view.mjs';
 
@@ -124,6 +124,18 @@ function buildLedgerRows({ owner, entries, total, totalHours, archiveHistory = f
     ? ['Employee', 'Archive closed', 'Date', 'Item', 'Type', 'Hours', 'Amount ($)', 'Notes', 'Archive status']
     : ['Employee', 'Date', 'Item', 'Type', 'Hours', 'Amount ($)', 'Notes'];
   const rows = [{ values: headers, types: headers.map(() => 'text') }];
+  const financialTotals = ledgerFinancialTotals(entries);
+  const labelIndex = archiveHistory ? 3 : 2;
+  const amountIndex = archiveHistory ? 6 : 5;
+  const appendAmountSummary = (label, amount) => {
+    const values = Array(headers.length).fill('');
+    values[labelIndex] = label;
+    values[amountIndex] = amount;
+    rows.push({
+      values,
+      types: values.map((_, index) => index === amountIndex ? 'number' : 'text')
+    });
+  };
   for (const entry of entries) {
     const type = String(entry.type || '').toLowerCase();
     let typeLabel = 'Unspecified';
@@ -142,6 +154,12 @@ function buildLedgerRows({ owner, entries, total, totalHours, archiveHistory = f
       types: ['text', 'text', 'text', 'text', 'number', 'number', 'text']
     });
   }
+  appendAmountSummary('Total money (before deductions)', financialTotals.totalMoney);
+  appendAmountSummary('Total advances/adjustments (deductions)', -financialTotals.totalDeductions);
+  appendAmountSummary(
+    archiveHistory ? 'Total after all deductions' : 'Total after all deductions (balance)',
+    financialTotals.totalAfterDeductions
+  );
   if (archiveHistory) {
     const balanceRow = Array(headers.length).fill('');
     balanceRow[3] = 'Closing balance';
@@ -152,7 +170,6 @@ function buildLedgerRows({ owner, entries, total, totalHours, archiveHistory = f
     rows.push({ values: balanceRow, types: balanceRow.map((_, index) => index === 6 ? 'number' : 'text') });
     rows.push({ values: hoursRow, types: hoursRow.map((_, index) => index === 5 ? 'number' : 'text') });
   } else {
-    rows.push({ values: ['', '', 'Balance', '', '', total, ''], types: ['text', 'text', 'text', 'text', 'text', 'number', 'text'] });
     rows.push({ values: ['', '', 'Total hours', '', totalHours, '', ''], types: ['text', 'text', 'text', 'text', 'number', 'text', 'text'] });
   }
   return rows;
@@ -376,6 +393,7 @@ function createLedgerPrintDocument({ owner, entries = [], total = 0, totalHours 
   const safeHours = Number.isFinite(Number(totalHours)) ? Number(totalHours).toFixed(2) : '0.00';
   // Build the PDF's rows from a sorted copy without changing the caller's data.
   const orderedEntries = sortLedgerEntriesForPrint(entries);
+  const financialTotals = ledgerFinancialTotals(orderedEntries);
   const columnsMarkup = archiveHistory
     ? '<col class="employee"><col class="archive-date"><col class="date"><col class="item"><col class="type"><col class="hours"><col class="amount"><col class="notes"><col class="status">'
     : '<col class="date"><col class="item"><col class="type"><col class="hours"><col class="amount"><col class="notes">';
@@ -455,7 +473,7 @@ tbody tr.is-adjustment { background: #fff8e9; }
 </style></head><body>
 <div class="screen-only"><p>Page numbers appear in supported browsers. Otherwise, enable “Headers and footers” in the print dialog.</p><div><button type="button" id="print-again">Print / Save PDF</button> <button class="secondary" type="button" id="close-preview">Close preview</button></div></div>
 <main><header class="statement-heading"><div><p class="eyebrow">Timekeeper · ${sectionLabel}</p><h1>${documentLabel}</h1><p class="employee-name">${safeOwner}</p></div><div class="statement-date"><span>Statement date</span><strong>${safeDate}</strong></div></header>
-<section class="summary" aria-label="Ledger summary"><div class="summary-card ${Number(total) < 0 ? 'balance-negative' : 'balance-positive'}"><span>${archiveHistory ? 'Closing balance' : 'Balance'}</span><strong>${formatPrintMoney(total)}</strong></div><div class="summary-card"><span>Total hours</span><strong>${safeHours}</strong></div><div class="summary-card"><span>${archiveHistory ? 'Archive records' : 'Entries'}</span><strong>${archiveHistory ? Number(archiveCount || 0) : orderedEntries.length}</strong></div></section>
+<section class="summary" aria-label="Ledger summary"><div class="summary-card"><span>Total money (before deductions)</span><strong>${formatPrintMoney(financialTotals.totalMoney)}</strong></div><div class="summary-card"><span>Total advances/adjustments (deductions)</span><strong>${formatPrintMoney(-financialTotals.totalDeductions)}</strong></div><div class="summary-card ${financialTotals.totalAfterDeductions < 0 ? 'balance-negative' : 'balance-positive'}"><span>Total after all deductions</span><strong>${formatPrintMoney(financialTotals.totalAfterDeductions)}</strong></div>${archiveHistory ? `<div class="summary-card ${Number(total) < 0 ? 'balance-negative' : 'balance-positive'}"><span>Archive closing balance</span><strong>${formatPrintMoney(total)}</strong></div>` : ''}<div class="summary-card"><span>Total hours</span><strong>${safeHours}</strong></div><div class="summary-card"><span>${archiveHistory ? 'Archive records' : 'Entries'}</span><strong>${archiveHistory ? Number(archiveCount || 0) : orderedEntries.length}</strong></div></section>
 <h2>${archiveHistory ? 'Archived entries' : 'Ledger entries'}</h2><div class="table-wrap"><table class="${archiveHistory ? 'archive-history-table' : ''}" aria-label="${archiveHistory ? 'Archived ledger history' : 'Employee ledger entries'}"><colgroup>${columnsMarkup}</colgroup><thead><tr>${headersMarkup}</tr></thead><tbody>${rowMarkup}</tbody></table></div>
 <p class="statement-footer">${archiveHistory ? 'This file contains read-only archived ledger snapshots. Advances and adjustments are shown as deductions.' : 'Prepared from the selected employee ledger. Advances and adjustments are shown as deductions.'}</p></main>
 ${printScript}
