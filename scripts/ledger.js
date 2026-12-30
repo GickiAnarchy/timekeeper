@@ -127,8 +127,8 @@ function buildLedgerRows({ owner, entries, total, totalHours, archiveHistory = f
   // Archive exports need a per-row employee, archive close date, and status;
   // every exported entry also receives its running balance immediately after the amount.
   const headers = archiveHistory
-    ? ['Employee', 'Archive closed', 'Date', 'Item', 'Type', 'Hours', 'Amount ($)', 'Balance after entry ($)', 'Notes', 'Archive status']
-    : ['Employee', 'Date', 'Item', 'Type', 'Hours', 'Amount ($)', 'Balance after entry ($)', 'Notes'];
+    ? ['Employee', 'Archive closed', 'Date', 'Item', 'Type', 'Hours', 'Amount ($)', 'Running balance ($)', 'Notes', 'Archive status']
+    : ['Employee', 'Date', 'Item', 'Type', 'Hours', 'Amount ($)', 'Running balance ($)', 'Notes'];
   const rows = [{ values: headers, types: headers.map(() => 'text') }];
   const financialTotals = ledgerFinancialTotals(entries);
   // The running balance is tied to the entry object, so display/export sort choices never change its value.
@@ -399,8 +399,8 @@ function createLedgerPrintDocument({ owner, entries = [], total = 0, totalHours 
     ? '<col class="employee"><col class="archive-date"><col class="date"><col class="item"><col class="type"><col class="hours"><col class="amount"><col class="balance"><col class="notes"><col class="status">'
     : '<col class="date"><col class="item"><col class="type"><col class="hours"><col class="amount"><col class="balance"><col class="notes">';
   const headersMarkup = archiveHistory
-    ? '<th>Employee</th><th>Archive closed</th><th>Date</th><th>Entry</th><th>Type</th><th class="numeric">Hours</th><th class="numeric">Amount</th><th class="numeric">Balance after entry</th><th>Notes</th><th>Status</th>'
-    : '<th>Date</th><th>Entry</th><th>Type</th><th class="numeric">Hours</th><th class="numeric">Amount</th><th class="numeric">Balance after entry</th><th>Notes</th>';
+    ? '<th>Employee</th><th>Archive closed</th><th>Date</th><th>Entry</th><th>Type</th><th class="numeric">Hours</th><th class="numeric">Amount</th><th class="numeric">Running balance</th><th>Notes</th><th>Status</th>'
+    : '<th>Date</th><th>Entry</th><th>Type</th><th class="numeric">Hours</th><th class="numeric">Amount</th><th class="numeric">Running balance</th><th>Notes</th>';
   const columnCount = archiveHistory ? 10 : 7;
   const emptyMessage = archiveHistory
     ? 'No archived ledger entries are available for this selection.'
@@ -754,7 +754,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
     addField('Hours', Number(entry.hours || 0).toFixed(2));
     addField('Amount', `${signedAmount < 0 ? '−' : ''}$${Math.abs(signedAmount).toFixed(2)}`);
-    addField('Balance after entry', formatLedgerBalance(runningBalance));
+    addField('Running balance', formatLedgerBalance(runningBalance));
     addField('Notes', entry.notes || '—');
     const actions = makeAdminControlGroup('ledger-calendar-actions ledger-admin-control-group', 'Ledger entry actions');
     const edit = makeElement('button', 'edit-ledger-btn', 'Edit');
@@ -911,7 +911,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           makeElement('span', 'ledger-card-entry-label', itemLabel),
           makeElement('span', 'ledger-card-date', entry.date || 'Undated'),
           makeElement('strong', 'ledger-card-amount', amountText),
-          makeElement('span', 'ledger-card-balance', `Balance after entry: ${formatLedgerBalance(runningBalance)}`)
+          makeElement('span', 'ledger-card-balance', `Running balance: ${formatLedgerBalance(runningBalance)}`)
         );
         const fields = makeElement('dl', 'ledger-mobile-fields');
         const addField = (label, value) => {
@@ -922,7 +922,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         addField('Type', typeLabel);
         addField('Hours', Number(entry.hours || 0).toFixed(2));
         addField('Amount', amountText);
-        addField('Balance after entry', formatLedgerBalance(runningBalance));
+        addField('Running balance', formatLedgerBalance(runningBalance));
         addField('Notes', entry.notes || '—');
         const mobileActions = makeAdminControlGroup('ledger-mobile-actions ledger-admin-control-group', 'Ledger entry actions');
         const mobileEdit = makeElement('button', 'edit-ledger-btn', 'Edit');
