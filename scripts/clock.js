@@ -238,6 +238,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             shiftToStop.stopShift();
             try {
               await store.saveShift(shiftToStop, { routine: true, action: 'clockOut' });
+              await store.saveShiftToLedger(shiftToStop.id);    //Automatically save shift to ledger
               renderActiveShifts();
               shiftError.textContent = '';
             } catch (error) {
@@ -255,7 +256,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
           }
             
-        } // shicttostop if statement
+        } // shifttostop if statement
       }
       
       if (e.target.classList.contains('start-break-btn')) {
