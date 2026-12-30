@@ -3,9 +3,15 @@ import {
   populateEmployeeDropdowns,
   compareByFirstName
 } from './models.js';
-import { sortLedgerEntriesByDate, sumLedgerHours, ledgerBalanceCents, signedLedgerAmount, ledgerFinancialTotals } from './domain.mjs';
+import { sortLedgerEntriesByDate, sortLedgerEntriesChronologically, ledgerRunningBalances, sumLedgerHours, ledgerBalanceCents, signedLedgerAmount, ledgerFinancialTotals } from './domain.mjs';
 import { initializeTableSorting, sortTableRows } from './table-sort.mjs';
 import { calendarDateKey, setupCalendarDisplay } from './calendar-view.mjs';
+
+// Keep running-balance labels consistent across the table, mobile cards, and calendar detail.
+export function formatLedgerBalance(amount) {
+  const numericAmount = Number(amount || 0);
+  return `${numericAmount < 0 ? '−' : ''}$${Math.abs(numericAmount).toFixed(2)}`;
+}
 
 // This display rule has only one consumer, so keep it with the ledger renderer.
 // This display layer derives one concise item name from stored data; table, mobile, calendar, and export views reuse it.
@@ -119,12 +125,15 @@ function csvCell(value, protectFormula = false) {
 // Build the shared rectangular row model consumed by CSV and OOXML so labels, amounts, totals, and order agree.
 function buildLedgerRows({ owner, entries, total, totalHours, archiveHistory = false, includeArchiveTotals = false, archiveSummaries = [] }) {
   // Archive exports need a per-row employee, archive close date, and status;
-  // ordinary employee-ledger downloads keep their original seven-column layout.
+  // every exported entry also receives its running balance immediately after the amount.
   const headers = archiveHistory
-    ? ['Employee', 'Archive closed', 'Date', 'Item', 'Type', 'Hours', 'Amount ($)', 'Notes', 'Archive status']
-    : ['Employee', 'Date', 'Item', 'Type', 'Hours', 'Amount ($)', 'Notes'];
+    ? ['Employee', 'Archive closed', 'Date', 'Item', 'Type', 'Hours', 'Amount ($)', 'Balance after entry ($)', 'Notes', 'Archive status']
+    : ['Employee', 'Date', 'Item', 'Type', 'Hours', 'Amount ($)', 'Balance after entry ($)', 'Notes'];
   const rows = [{ values: headers, types: headers.map(() => 'text') }];
   const financialTotals = ledgerFinancialTotals(entries);
+  // The running balance is tied to the entry object, so display/export sort choices never change its value.
+  const orderedEntries = sortLedgerEntriesChronologically(entries);
+  const runningBalances = ledgerRunningBalances(orderedEntries);
   const labelIndex = archiveHistory ? 3 : 2;
   const amountIndex = archiveHistory ? 6 : 5;
   // All summary rows share the same label/amount columns so CSV and XLSX stay aligned.
@@ -158,7 +167,7 @@ function buildLedgerRows({ owner, entries, total, totalHours, archiveHistory = f
       : archiveHistory ? 'Total after all deductions' : 'Total after all deductions (balance)';
     appendAmountSummary(netLabel, totals.totalAfterDeductions);
   };
-  for (const entry of entries) {
+  for (const entry of orderedEntries) {
     const type = String(entry.type || '').toLowerCase();
     let typeLabel = 'Unspecified';
     if (entry.sourceShiftId && type === 'normal') typeLabel = 'Shift pay';
@@ -169,11 +178,11 @@ function buildLedgerRows({ owner, entries, total, totalHours, archiveHistory = f
     const signedAmount = signedLedgerAmount(entry);
     rows.push(archiveHistory ? {
       values: [entry.employeeName || owner, entry.archiveDate || '', entry.date || '', entry.itemLabel || 'Ledger item', typeLabel,
-        Number(entry.hours || 0), signedAmount, String(entry.notes || '').trim(), entry.archiveStatus || 'Archived'],
-      types: ['text', 'text', 'text', 'text', 'text', 'number', 'number', 'text', 'text']
+        Number(entry.hours || 0), signedAmount, runningBalances.get(entry) || 0, String(entry.notes || '').trim(), entry.archiveStatus || 'Archived'],
+      types: ['text', 'text', 'text', 'text', 'text', 'number', 'number', 'number', 'text', 'text']
     } : {
-      values: [owner, entry.date || '', entry.itemLabel || 'Ledger item', typeLabel, Number(entry.hours || 0), signedAmount, String(entry.notes || '').trim()],
-      types: ['text', 'text', 'text', 'text', 'number', 'number', 'text']
+      values: [owner, entry.date || '', entry.itemLabel || 'Ledger item', typeLabel, Number(entry.hours || 0), signedAmount, runningBalances.get(entry) || 0, String(entry.notes || '').trim()],
+      types: ['text', 'text', 'text', 'text', 'number', 'number', 'number', 'text']
     });
   }
   // Download-all adds a compact subtotal block for every archived ledger before the grand totals.
@@ -198,7 +207,7 @@ function buildLedgerRows({ owner, entries, total, totalHours, archiveHistory = f
     rows.push({ values: balanceRow, types: balanceRow.map((_, index) => index === 6 ? 'number' : 'text') });
     rows.push({ values: hoursRow, types: hoursRow.map((_, index) => index === 5 ? 'number' : 'text') });
   } else {
-    rows.push({ values: ['', '', 'Total hours', '', totalHours, '', ''], types: ['text', 'text', 'text', 'text', 'number', 'text', 'text'] });
+    rows.push({ values: ['', '', 'Total hours', '', totalHours, '', '', ''], types: ['text', 'text', 'text', 'text', 'number', 'text', 'text', 'text'] });
   }
   return rows;
 }
@@ -300,7 +309,7 @@ function createLedgerWorkbookBlob(data) {
   // Match column widths and the worksheet tab name to the selected export kind.
   const archiveHistory = data.archiveHistory === true;
   const sheetName = archiveHistory ? 'Archived History' : 'Employee Ledger';
-  const columnWidths = archiveHistory ? [22, 20, 13, 22, 14, 12, 14, 38, 14] : [24, 13, 18, 18, 14, 14, 48];
+  const columnWidths = archiveHistory ? [18, 19, 13, 21, 14, 12, 14, 19, 34, 14] : [24, 13, 18, 18, 14, 14, 21, 42];
   const columnMarkup = columnWidths.map((width, index) =>
     `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`
   ).join('');
@@ -351,63 +360,15 @@ function formatPrintArchiveDate(value) {
     : String(value || 'Unknown date');
 }
 
-// Called once per entry by sortLedgerEntriesForPrint. This turns a stored ledger
-// date into a sortable YYYY-MM-DD key. A date-only string is kept as written so
-// JavaScript's UTC parsing cannot shift it to the previous day; Date and
-// Firestore Timestamp values use their local calendar date. Missing or invalid
-// values return null so the caller can place those rows after dated entries.
-function ledgerPrintDateKey(entry) {
-  const rawValue = entry?.date;
-  if (rawValue === null || rawValue === undefined || rawValue === '') return null;
-  const value = typeof rawValue?.toDate === 'function' ? rawValue.toDate() : rawValue;
-  if (typeof value === 'string') {
-    const match = value.trim().match(/^(\d{4}-\d{2}-\d{2})/);
-    if (match) {
-      const parsedDate = new Date(`${match[1]}T00:00:00Z`);
-      if (!Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().slice(0, 10) === match[1]) return match[1];
-    }
-  }
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  const year = String(date.getFullYear()).padStart(4, '0');
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-// Called by createLedgerPrintDocument before it builds the statement table.
-// It sorts a copy, so the active ledger and the CSV/XLSX export order never
-// change. The result is chronological; same-day non-adjustments stay in their
-// incoming order, then same-day adjustments follow, also in incoming order.
+// Keep print and spreadsheet downloads on the same shared chronological rule.
 function sortLedgerEntriesForPrint(entries = []) {
-  return entries
-    .map((entry, index) => ({
-      entry,
-      index,
-      dateKey: ledgerPrintDateKey(entry),
-      isAdjustment: String(entry?.type || '').toLowerCase() === 'adjustment'
-    }))
-    .sort((left, right) => {
-      // Undated rows have no chronological position, so keep them at the end.
-      if (left.dateKey === null || right.dateKey === null) {
-        // If both rows are undated, preserve their original order.
-        if (left.dateKey === right.dateKey) return left.index - right.index;
-        return left.dateKey === null ? 1 : -1;
-      }
-      // Compare normalized date keys so the oldest date appears first.
-      if (left.dateKey !== right.dateKey) return left.dateKey < right.dateKey ? -1 : 1;
-      // Only after dates tie, move adjustments below every other entry type.
-      if (left.isAdjustment !== right.isAdjustment) return left.isAdjustment ? 1 : -1;
-      // Keep all remaining ties stable, including multiple adjustments.
-      return left.index - right.index;
-    })
-    .map(item => item.entry);
+  return sortLedgerEntriesChronologically(entries);
 }
 
 // Shared statement HTML builder: the browser path calls it through
 // openLedgerPrintWindow, and the AppMint Android path calls it through
 // saveLedgerPdfWithAppMint. It delegates only row ordering to
-// sortLedgerEntriesForPrint; balances and hours are passed in unchanged.
+// sortLedgerEntriesForPrint; per-row balances are calculated from the complete ordered entry set.
 function createLedgerPrintDocument({ owner, entries = [], total = 0, totalHours = 0, statementDate = new Date(), archiveHistory = false, archiveCount = 0, includeArchiveTotals = false, archiveSummaries = [] }, { autoPrint = true } = {}) {
   const documentLabel = archiveHistory ? 'Archived Ledger History' : 'Ledger Statement';
   const sectionLabel = archiveHistory ? 'Ledger Archive' : 'Employee Ledger';
@@ -421,6 +382,7 @@ function createLedgerPrintDocument({ owner, entries = [], total = 0, totalHours 
   const safeHours = Number.isFinite(Number(totalHours)) ? Number(totalHours).toFixed(2) : '0.00';
   // Build the PDF's rows from a sorted copy without changing the caller's data.
   const orderedEntries = sortLedgerEntriesForPrint(entries);
+  const runningBalances = ledgerRunningBalances(orderedEntries);
   const financialTotals = ledgerFinancialTotals(orderedEntries);
   // Full-history statements show each archive's breakdown ahead of the combined chronological entry table.
   const archiveTotalsMarkup = archiveHistory && includeArchiveTotals && Array.isArray(archiveSummaries) && archiveSummaries.length
@@ -434,12 +396,12 @@ function createLedgerPrintDocument({ owner, entries = [], total = 0, totalHours 
     : '';
   const totalLabelPrefix = includeArchiveTotals ? 'Overall total' : 'Total';
   const columnsMarkup = archiveHistory
-    ? '<col class="employee"><col class="archive-date"><col class="date"><col class="item"><col class="type"><col class="hours"><col class="amount"><col class="notes"><col class="status">'
-    : '<col class="date"><col class="item"><col class="type"><col class="hours"><col class="amount"><col class="notes">';
+    ? '<col class="employee"><col class="archive-date"><col class="date"><col class="item"><col class="type"><col class="hours"><col class="amount"><col class="balance"><col class="notes"><col class="status">'
+    : '<col class="date"><col class="item"><col class="type"><col class="hours"><col class="amount"><col class="balance"><col class="notes">';
   const headersMarkup = archiveHistory
-    ? '<th>Employee</th><th>Archive closed</th><th>Date</th><th>Entry</th><th>Type</th><th class="numeric">Hours</th><th class="numeric">Amount</th><th>Notes</th><th>Status</th>'
-    : '<th>Date</th><th>Entry</th><th>Type</th><th class="numeric">Hours</th><th class="numeric">Amount</th><th>Notes</th>';
-  const columnCount = archiveHistory ? 9 : 6;
+    ? '<th>Employee</th><th>Archive closed</th><th>Date</th><th>Entry</th><th>Type</th><th class="numeric">Hours</th><th class="numeric">Amount</th><th class="numeric">Balance after entry</th><th>Notes</th><th>Status</th>'
+    : '<th>Date</th><th>Entry</th><th>Type</th><th class="numeric">Hours</th><th class="numeric">Amount</th><th class="numeric">Balance after entry</th><th>Notes</th>';
+  const columnCount = archiveHistory ? 10 : 7;
   const emptyMessage = archiveHistory
     ? 'No archived ledger entries are available for this selection.'
     : 'No ledger entries for this employee yet.';
@@ -452,11 +414,12 @@ function createLedgerPrintDocument({ owner, entries = [], total = 0, totalHours 
     const signedAmount = signedLedgerAmount(entry);
     const amountClass = signedAmount < 0 ? 'amount-negative' : 'amount-positive';
     const hours = Number(entry.hours || 0);
+    const runningBalance = runningBalances.get(entry) || 0;
     const archiveCells = archiveHistory
       ? `<td>${escapePrintHtml(entry.employeeName || 'Unknown employee')}</td><td>${escapePrintHtml(formatPrintArchiveDate(entry.archiveDate))}</td>`
       : '';
     const statusCell = archiveHistory ? `<td>${escapePrintHtml(entry.archiveStatus || 'Archived')}</td>` : '';
-    return `<tr class="${rowClass}">${archiveCells}<td>${escapePrintHtml(entry.date || 'Undated')}</td><td>${escapePrintHtml(entry.itemLabel || 'Ledger item')}</td><td><span class="type-pill ${typeClass}">${escapePrintHtml(typeLabel)}</span></td><td class="numeric">${Number.isFinite(hours) ? hours.toFixed(2) : '0.00'}</td><td class="numeric ${amountClass}">${formatPrintMoney(signedAmount)}</td><td class="notes">${escapePrintHtml(String(entry.notes || '').trim()) || '—'}</td>${statusCell}</tr>`;
+    return `<tr class="${rowClass}">${archiveCells}<td>${escapePrintHtml(entry.date || 'Undated')}</td><td>${escapePrintHtml(entry.itemLabel || 'Ledger item')}</td><td><span class="type-pill ${typeClass}">${escapePrintHtml(typeLabel)}</span></td><td class="numeric">${Number.isFinite(hours) ? hours.toFixed(2) : '0.00'}</td><td class="numeric ${amountClass}">${formatPrintMoney(signedAmount)}</td><td class="numeric ${runningBalance < 0 ? 'amount-negative' : ''}">${formatPrintMoney(runningBalance)}</td><td class="notes">${escapePrintHtml(String(entry.notes || '').trim()) || '—'}</td>${statusCell}</tr>`;
   }).join('') : `<tr><td class="empty-row" colspan="${columnCount}">${emptyMessage}</td></tr>`;
   // AppMint renders this document offscreen; avoid triggering a second print dialog there.
   const printScript = autoPrint ?
@@ -497,9 +460,9 @@ h1 { margin: 0; font-size: 23pt; letter-spacing: -.04em; }
 .archive-total-card dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 h2 { margin: 0 0 10px; font-size: 12pt; }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-col.date { width: 13%; } col.item { width: 19%; } col.type { width: 14%; } col.hours { width: 10%; } col.amount { width: 15%; } col.notes { width: 29%; }
+col.date { width: 11%; } col.item { width: 17%; } col.type { width: 12%; } col.hours { width: 8%; } col.amount { width: 12%; } col.balance { width: 15%; } col.notes { width: 25%; }
 col.employee { width: 14%; } col.archive-date { width: 12%; } col.status { width: 6%; }
-table.archive-history-table col.employee { width: 14%; } table.archive-history-table col.archive-date { width: 12%; } table.archive-history-table col.date { width: 9%; } table.archive-history-table col.item { width: 14%; } table.archive-history-table col.type { width: 10%; } table.archive-history-table col.hours { width: 8%; } table.archive-history-table col.amount { width: 10%; } table.archive-history-table col.notes { width: 17%; } table.archive-history-table col.status { width: 6%; }
+table.archive-history-table col.employee { width: 12%; } table.archive-history-table col.archive-date { width: 10%; } table.archive-history-table col.date { width: 8%; } table.archive-history-table col.item { width: 13%; } table.archive-history-table col.type { width: 9%; } table.archive-history-table col.hours { width: 7%; } table.archive-history-table col.amount { width: 9%; } table.archive-history-table col.balance { width: 10%; } table.archive-history-table col.notes { width: 16%; } table.archive-history-table col.status { width: 6%; }
 thead { display: table-header-group; }
 th { padding: 8px 7px; color: #fff; background: #285a3c; font-size: 7.5pt; letter-spacing: .06em; text-align: left; text-transform: uppercase; }
 td { padding: 8px 7px; vertical-align: top; border-bottom: 1px solid #e4e9e5; overflow-wrap: anywhere; }
@@ -695,6 +658,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const employeeId = selectedEmployeeId();
     const entries = store.ledger.entries
       .filter(entry => employeeId ? entry.employeeId === employeeId : !entry.employeeId);
+    // Calculate balances chronologically before applying the user's independent table sort.
+    const runningBalances = ledgerRunningBalances(entries);
     if (ledgerSort.key === 'date' && ledgerSort.direction === 'descending') {
       return sortLedgerEntriesByDate(entries);
     }
@@ -712,6 +677,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             return entry.hours;
           case 'amount':
             return signedLedgerAmount(entry);
+          case 'balance':
+            return runningBalances.get(entry) ?? 0;
           case 'notes':
             return entry.notes;
           default:
@@ -765,11 +732,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     return `${amount < 0 ? '−' : '+'}$${Math.abs(amount).toFixed(2)}`;
   }
   
-  function formatLedgerBalance(amount) {
-    return `${amount < 0 ? '−' : ''}$${Math.abs(amount).toFixed(2)}`;
-  }
-  
-  function createLedgerCalendarCard(entry) {
+  function createLedgerCalendarCard(entry, runningBalance = 0) {
     const type = String(entry.type || '').toLowerCase();
     const typeLabel = entry.sourceShiftId && type === 'normal' ?
       'Shift pay' : type ? type.charAt(0).toUpperCase() + type.slice(1) : 'Unspecified';
@@ -791,6 +754,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
     addField('Hours', Number(entry.hours || 0).toFixed(2));
     addField('Amount', `${signedAmount < 0 ? '−' : ''}$${Math.abs(signedAmount).toFixed(2)}`);
+    addField('Balance after entry', formatLedgerBalance(runningBalance));
     addField('Notes', entry.notes || '—');
     const actions = makeAdminControlGroup('ledger-calendar-actions ledger-admin-control-group', 'Ledger entry actions');
     const edit = makeElement('button', 'edit-ledger-btn', 'Edit');
@@ -814,6 +778,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       year: 'numeric'
     });
     const currentEntries = allEntries || [];
+    const runningBalances = ledgerRunningBalances(currentEntries);
     const balance = ledgerBalanceCents(currentEntries) / 100;
     ledgerCalendarBalance.textContent = formatLedgerBalance(balance);
     ledgerCalendarHours.textContent = `${sumLedgerHours(currentEntries).toFixed(2)} h`;
@@ -824,7 +789,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     } else if (!dayEntries.length) {
       ledgerCalendarDayList.appendChild(makeElement('p', 'ledger-mobile-empty', 'No entries for this employee on this date.'));
     } else {
-      dayEntries.forEach(entry => ledgerCalendarDayList.appendChild(createLedgerCalendarCard(entry)));
+      dayEntries.forEach(entry => ledgerCalendarDayList.appendChild(createLedgerCalendarCard(entry, runningBalances.get(entry) ?? 0)));
     }
     
     ledgerCalendarUndatedList.replaceChildren();
@@ -832,7 +797,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!undatedEntries.length) {
       ledgerCalendarUndatedList.appendChild(makeElement('p', 'ledger-mobile-empty', 'No undated entries.'));
     } else {
-      undatedEntries.forEach(entry => ledgerCalendarUndatedList.appendChild(createLedgerCalendarCard(entry)));
+      undatedEntries.forEach(entry => ledgerCalendarUndatedList.appendChild(createLedgerCalendarCard(entry, runningBalances.get(entry) ?? 0)));
     }
   }
   
@@ -866,7 +831,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       mobileSummary.hidden = true;
       const row = document.createElement('tr');
       const message = makeCell('Choose an employee to view their ledger.');
-      message.colSpan = 7;
+      message.colSpan = 8;
       row.appendChild(message);
       tableBody.appendChild(row);
       ledgerOwner.textContent = 'Choose an employee to view their ledger.';
@@ -884,11 +849,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       `Ledger for ${employee?.name || 'this employee'}`;
     
     const entries = filteredEntries();
+    // Reuse the same chronological totals even when the visible list is newest-first or sorted by another field.
+    const runningBalances = ledgerRunningBalances(entries);
     downloadLedgerButton && (downloadLedgerButton.disabled = false);
     if (entries.length === 0) {
       const row = document.createElement('tr');
       const message = makeCell('No entries for this employee yet.');
-      message.colSpan = 7;
+      message.colSpan = 8;
       row.appendChild(message);
       tableBody.appendChild(row);
       mobileList.appendChild(makeElement('p', 'ledger-mobile-empty', 'No entries for this employee yet.'));
@@ -903,6 +870,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const itemLabel = ledgerItemLabel(entry, store.shifts);
         const itemActionLabel = `${itemLabel}${entry.date ? `, ${entry.date}` : ''}`;
         const amountText = `${signedAmount < 0 ? '-' : ''}$${Math.abs(signedAmount).toFixed(2)}`;
+        const runningBalance = runningBalances.get(entry) ?? 0;
         const amountCell = makeCell(amountText);
         if (type === 'advance') amountCell.classList.add('advance-amount');
         if (type === 'adjustment') amountCell.classList.add('adjustment-amount');
@@ -914,6 +882,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           makeCell(typeLabel),
           makeCell(Number(entry.hours || 0).toFixed(2)),
           amountCell,
+          makeCell(formatLedgerBalance(runningBalance)),
           makeCell(entry.notes || '')
         );
         const actionCell = document.createElement('td');
@@ -941,7 +910,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         summary.append(
           makeElement('span', 'ledger-card-entry-label', itemLabel),
           makeElement('span', 'ledger-card-date', entry.date || 'Undated'),
-          makeElement('strong', 'ledger-card-amount', amountText)
+          makeElement('strong', 'ledger-card-amount', amountText),
+          makeElement('span', 'ledger-card-balance', `Balance after entry: ${formatLedgerBalance(runningBalance)}`)
         );
         const fields = makeElement('dl', 'ledger-mobile-fields');
         const addField = (label, value) => {
@@ -952,6 +922,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         addField('Type', typeLabel);
         addField('Hours', Number(entry.hours || 0).toFixed(2));
         addField('Amount', amountText);
+        addField('Balance after entry', formatLedgerBalance(runningBalance));
         addField('Notes', entry.notes || '—');
         const mobileActions = makeAdminControlGroup('ledger-mobile-actions ledger-admin-control-group', 'Ledger entry actions');
         const mobileEdit = makeElement('button', 'edit-ledger-btn', 'Edit');

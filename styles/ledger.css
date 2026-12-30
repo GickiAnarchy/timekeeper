@@ -35,7 +35,7 @@ body { display: flex; flex-direction: column; align-items: stretch; gap: 12px; p
 .ledger-add-actions .form-container > summary:hover { background: var(--surface-hover); }
 .ledger-add-actions .form-container[open] > summary { margin-bottom: 0; padding-bottom: 8px; border-bottom-color: var(--green-line); border-radius: 10px; }
 .table-div { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-soft); }
-table { width: 100%; min-width: 700px; border-collapse: collapse; text-align: left; }
+table { width: 100%; min-width: 800px; border-collapse: collapse; text-align: left; }
 thead { color: var(--muted); background: var(--surface-muted); }
 th, td { padding: 6px 10px; border-bottom: 1px solid var(--border-soft); font-size: 12px; line-height: 1.35; }
 th { font-size: 10px; font-weight: 750; letter-spacing: .07em; text-transform: uppercase; }
@@ -44,6 +44,9 @@ tbody tr:hover { background: var(--surface-hover); }
 .advance-amount { color: var(--red); font-weight: 700; }
 .adjustment-amount { color: #805100; font-weight: 800; text-decoration: underline dotted; text-underline-offset: 2px; }
 .ledger-item-cell { max-width: 260px; color: var(--ink-soft); font-weight: 650; overflow-wrap: anywhere; }
+.ledger-calendar-entry-heading strong { font-variant-numeric: tabular-nums; }
+/* Column six follows Amount and keeps each entry's chronological balance visually distinct. */
+#ledger-table td:nth-child(6) { color: var(--green-deep); font-weight: 750; white-space: nowrap; }
 tfoot td { color: var(--ink-soft); background: var(--surface-muted); font-weight: 700; }
 .ledger-archive-notice, .ledger-archive-link { width: min(100%, 1060px); margin: 0 auto; color: var(--muted); font-size: 11px; }
 .ledger-archive-notice:empty { display: none; }
@@ -167,6 +170,7 @@ tfoot td { color: var(--ink-soft); background: var(--surface-muted); font-weight
   .ledger-card-entry-label { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .ledger-card-date { color: var(--muted); font-size: 12px; font-weight: 550; }
   .ledger-card-amount { grid-column: 2; grid-row: 1 / span 2; color: var(--ink); font-size: 15px; white-space: nowrap; }
+  .ledger-card-balance { grid-column: 1 / -1; color: var(--green-deep); font-size: 12px; font-weight: 750; font-variant-numeric: tabular-nums; }
   .ledger-mobile-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 14px; margin: 0; padding: 12px 14px; border-top: 1px solid var(--border-soft); }
   .ledger-mobile-fields > div { min-width: 0; }
   .ledger-mobile-fields dt { color: var(--muted); font-size: 11px; font-weight: 650; }

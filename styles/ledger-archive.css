@@ -48,6 +48,7 @@ body { padding: clamp(14px, 3vw, 26px); }
 .archive-entry-topline { display: flex; justify-content: space-between; gap: 12px; color: var(--ink); font-size: 10px; }
 .archive-entry-amount { white-space: nowrap; }
 .archive-entry-detail { margin: 0; color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
+.archive-entry-balance { margin: 0; color: var(--green-deep); font-size: 11px; font-weight: 750; font-variant-numeric: tabular-nums; }
 
 /* Empty states use the same muted treatment whether no archive or no rows exist. */
 .archive-entry-empty, .archive-empty { margin: 0; color: var(--muted); font-size: 11px; }

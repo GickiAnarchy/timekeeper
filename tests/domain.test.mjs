@@ -4,6 +4,7 @@ import {
   actualShiftHours,
   ledgerBalanceCents,
   ledgerFinancialTotals,
+  ledgerRunningBalances,
   signedLedgerAmount,
   makeShiftLedgerEntryData,
   makeShiftInvoiceLine,
@@ -13,6 +14,7 @@ import {
   roundUp15Minutes,
   planLedgerEntryDeletion,
   sortLedgerEntriesByDate,
+  sortLedgerEntriesChronologically,
   sortTableRows,
   sumLedgerHours,
   validateShiftTimeRange,
@@ -40,6 +42,31 @@ test('ledger entries sort newest first, then by entry index, without mutating th
     'newer-last', 'newer-first', 'older', 'invalid-date'
   ]);
   assert.equal(entries[0].id, 'older');
+});
+
+// Running balances follow oldest-to-newest transaction order and keep adjustments last within each date.
+test('ledger entries expose cent-safe balances after each chronological entry', () => {
+  const entries = [
+    { id: 'adjustment', employeeId: 'alex', date: '2026-11-03', index: 4, type: 'adjustment', amount: 2 },
+    { id: 'newest', employeeId: 'alex', date: '2026-11-05', index: 5, type: 'normal', amount: 10 },
+    { id: 'advance', employeeId: 'alex', date: '2026-11-03', index: 2, type: 'advance', amount: 5 },
+    { id: 'oldest', employeeId: 'alex', date: '2026-11-01', index: 1, type: 'normal', amount: 20 },
+    { id: 'same-day-normal', employeeId: 'alex', date: '2026-11-03', index: 3, type: 'normal', amount: 3 },
+    { id: 'undated', employeeId: 'alex', date: '', index: 6, type: 'general', amount: 7 }
+  ];
+  const balances = ledgerRunningBalances(entries);
+
+  assert.deepEqual(sortLedgerEntriesChronologically(entries).map(entry => entry.id), [
+    'oldest', 'advance', 'same-day-normal', 'adjustment', 'newest', 'undated'
+  ]);
+  assert.deepEqual(entries.map(entry => balances.get(entry)), [16, 26, 15, 20, 18, 33]);
+
+  const archived = [
+    { id: 'first-cycle', employeeId: 'alex', archiveId: 'archive-1', date: '2026-11-06', type: 'normal', amount: 8 },
+    { id: 'second-cycle', employeeId: 'alex', archiveId: 'archive-2', date: '2026-11-07', type: 'normal', amount: 5 }
+  ];
+  const archiveBalances = ledgerRunningBalances(archived);
+  assert.deepEqual(archived.map(entry => archiveBalances.get(entry)), [8, 5]);
 });
 
 // Regression case: table sorting handles text, numeric, and date values without mutating rows or moving blanks first.

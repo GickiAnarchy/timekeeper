@@ -8,13 +8,14 @@
  * control below.
  */
 import { store } from './models.js';
-import { signedLedgerAmount, sumLedgerHours } from './domain.mjs';
+import { ledgerRunningBalances, sortLedgerEntriesChronologically, signedLedgerAmount, sumLedgerHours } from './domain.mjs';
 import {
   createLedgerCsvBlob,
   createLedgerWorkbookBlob,
   formatLedgerCsv,
   ledgerDownloadFilename,
   ledgerItemLabel,
+  formatLedgerBalance,
   openLedgerPrintWindow,
   saveLedgerPdfWithAppMint
 } from './ledger.js';
@@ -238,9 +239,10 @@ document.addEventListener('DOMContentLoaded', async () => {
        * entries share a date. A pending archive may legitimately have no rows
        * yet; the empty message explains that persistence state to the user.
        */
-      const rows = store.ledgerArchiveRows
-        .filter(row => row.archiveId === archive.id)
-        .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || Number(b.index || 0) - Number(a.index || 0));
+      // Use the same chronological order as downloads so each displayed balance reflects the ledger's date sequence.
+      const rows = sortLedgerEntriesChronologically(store.ledgerArchiveRows
+        .filter(row => String(row.archiveId) === String(archive.id)));
+      const runningBalances = ledgerRunningBalances(rows);
       const list = element('ol', 'archive-entry-list');
       if (rows.length === 0) {
         list.appendChild(element('li', 'archive-entry-empty', archive.status === 'pending'
@@ -256,7 +258,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         topLine.append(element('strong', '', `${row.date || 'Undated'} · ${type}`));
         topLine.append(element('strong', 'archive-entry-amount', formatAmount(row)));
         const detail = element('p', 'archive-entry-detail', `${Number(row.hours || 0).toFixed(2)} hours${row.notes ? ` · ${row.notes}` : ''}`);
-        item.append(topLine, detail);
+        const balance = element('p', 'archive-entry-balance', `Balance after entry: ${formatLedgerBalance(runningBalances.get(row) ?? 0)}`);
+        item.append(topLine, detail, balance);
         list.appendChild(item);
       }
       details.appendChild(list);

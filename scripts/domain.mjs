@@ -35,7 +35,67 @@ export function sortLedgerEntriesByDate(entries = []) {
   });
 }
 
-/** Sum valid non-advance ledger hours, ignoring malformed values because advances represent money movement rather than worked time. */
+// Normalize ledger dates as calendar days so date-only values are not shifted by timezone conversion.
+function ledgerChronologicalDateKey(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const source = typeof value?.toDate === 'function' ? value.toDate() : value;
+  if (typeof source === 'string') {
+    const match = source.trim().match(/^(\d{4}-\d{2}-\d{2})/);
+    if (match) {
+      const parsed = new Date(`${match[1]}T00:00:00Z`);
+      return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === match[1] ? match[1] : null;
+    }
+  }
+  const date = asValidDate(source);
+  if (!date) return null;
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+/** Return an oldest-to-newest copy, keeping same-day adjustments after other entry types. */
+export function sortLedgerEntriesChronologically(entries = []) {
+  return (Array.isArray(entries) ? entries : [])
+    .map((entry, sourceIndex) => ({
+      entry,
+      sourceIndex,
+      dateKey: ledgerChronologicalDateKey(entry?.date),
+      isAdjustment: String(entry?.type || '').toLowerCase() === 'adjustment'
+    }))
+    .sort((left, right) => {
+      // Place missing/invalid dates after dated entries while preserving their original order.
+      if (left.dateKey === null || right.dateKey === null) {
+        if (left.dateKey === right.dateKey) return left.sourceIndex - right.sourceIndex;
+        return left.dateKey === null ? 1 : -1;
+      }
+      if (left.dateKey !== right.dateKey) return left.dateKey < right.dateKey ? -1 : 1;
+      // Adjustments are deliberately evaluated after every other type on their date.
+      if (left.isAdjustment !== right.isAdjustment) return left.isAdjustment ? 1 : -1;
+      const leftGroup = left.entry?.archiveId ?? left.entry?.employeeId ?? '';
+      const rightGroup = right.entry?.archiveId ?? right.entry?.employeeId ?? '';
+      const leftIndex = Number(left.entry?.index);
+      const rightIndex = Number(right.entry?.index);
+      // Entry indexes order one ledger; across different ledgers keep the export's stable grouping.
+      if (leftGroup === rightGroup && Number.isFinite(leftIndex) && Number.isFinite(rightIndex) && leftIndex !== rightIndex) {
+        return leftIndex - rightIndex;
+      }
+      return left.sourceIndex - right.sourceIndex;
+    })
+    .map(item => item.entry);
+}
+
+/** Return the cent-safe balance immediately after each entry, grouped by archived ledger or employee. */
+export function ledgerRunningBalances(entries = [], getGroupKey = entry => entry?.archiveId ?? entry?.employeeId ?? entry?.employeeName ?? '') {
+  const balances = new Map();
+  const runningCentsByLedger = new Map();
+  for (const entry of sortLedgerEntriesChronologically(entries)) {
+    const groupKey = getGroupKey(entry);
+    const nextCents = (runningCentsByLedger.get(groupKey) || 0) + Math.round(signedLedgerAmount(entry) * 100);
+    runningCentsByLedger.set(groupKey, nextCents);
+    balances.set(entry, nextCents / 100);
+  }
+  return balances;
+}
+
+/** Sum valid non-advance ledger hours, ignoring invalid hour values because advances represent money movement rather than worked time. */
 export function sumLedgerHours(entries = []) {
   return (Array.isArray(entries) ? entries : []).reduce((sum, entry) => {
     if (String(entry?.type || '').toLowerCase() === 'advance') return sum;

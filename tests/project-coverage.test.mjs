@@ -97,7 +97,10 @@ test('employee ledger footer includes a separate total-hours summary after the b
   const styles = readProjectFile('styles', 'ledger.css');
   assert.match(markup, /id="ledger-hours-total"/);
   assert.match(markup, /<strong>Total hours<\/strong>[\s\S]*?id="ledger-hours-total"/);
+  assert.match(markup, /data-sort-key="balance"[\s\S]*?Balance after entry/);
   assert.match(script, /sumLedgerHours\(entries\)/);
+  assert.match(script, /const runningBalances = ledgerRunningBalances\(entries\)/);
+  assert.match(script, /Balance after entry: \$\{formatLedgerBalance\(runningBalance\)\}/);
   assert.match(markup, /<section id="ledger-mobile-summary"[^>]*\bhidden>[\s\S]*?id="ledger-mobile-balance"[\s\S]*?id="ledger-mobile-hours"/);
   assert.match(styles, /@media \(max-width: 700px\)[\s\S]*?\.ledger-mobile-summary:not\(\[hidden\]\)[\s\S]*?display: grid/);
   assert.match(script, /mobileBalance\.textContent = balanceText/);
@@ -207,6 +210,9 @@ test('settled employee ledgers are archived and browsable without losing backup 
   assert.match(archiveMarkup, /id="archive-download-format"/);
   assert.match(archiveMarkup, /id="download-all-archives"[^>]*>Download entire history/);
   assert.match(archiveScript, /store\.ledgerArchiveRows/);
+  assert.match(archiveScript, /sortLedgerEntriesChronologically\(store\.ledgerArchiveRows/);
+  assert.match(archiveScript, /ledgerRunningBalances\(rows\)/);
+  assert.match(archiveScript, /Balance after entry:/);
   assert.match(archiveScript, /buildArchiveExportData/);
   assert.match(archiveScript, /data-archive-download/);
   assert.match(archiveScript, /createLedgerCsvBlob\(formatLedgerCsv\(exportData\)\)/);
