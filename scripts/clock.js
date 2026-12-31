@@ -222,9 +222,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   /* One click listener handles all controls created inside the active list.
      Each action snapshots mutable break/clock-out fields before changing the
-     model; a failed save restores that snapshot and re-renders, preventing a
-     transient optimistic UI change from becoming misleading. Clock-out also
-     invokes planned-job follow-up only after its shift save succeeds. */
+     model; a failed primary save restores that snapshot. Clock-out persists
+     the shift before its optional ledger write, which can have stricter access
+     rules, so a ledger error must never undo or mislabel a saved clock-out. */
   if (activeShiftsList) {
     activeShiftsList.addEventListener('click', async (e) => {
       if (e.target.classList.contains('stop-btn')) {
@@ -237,11 +237,22 @@ document.addEventListener('DOMContentLoaded', async () => {
             const previousBreaks = shiftToStop.breaks.map(item => ({ ...item }));
             shiftToStop.stopShift();
             try {
-              await store.saveShift(shiftToStop, { routine: true, action: 'clockOut' });
-              await store.saveShiftToLedger(shiftToStop.id);    //Automatically save shift to ledger
+              // Only this primary shift write can make clock-out fail. The store
+              // reports any optional ledger error separately after it succeeds.
+              const { ledgerError } = await store.saveClockOutShift(shiftToStop);
               renderActiveShifts();
-              shiftError.textContent = '';
+              if (!ledgerError) {
+                shiftError.textContent = '';
+              } else if (ledgerError.entrySaved) {
+                shiftError.textContent = `Shift was clocked out and its ledger entry was saved, but ledger archiving needs attention. ${ledgerError.message || ''}`.trim();
+              } else if (/already been added to the ledger/i.test(ledgerError.message || '')) {
+                shiftError.textContent = 'Shift was clocked out. Its ledger entry was already present.';
+              } else {
+                shiftError.textContent = `Shift was clocked out, but its ledger entry could not be saved. You can add it later from Employee Ledger. ${ledgerError.message || ''}`.trim();
+              }
             } catch (error) {
+              // Restore the optimistic clock-out only when saving the shift itself
+              // failed; a ledger failure is returned above and cannot reach here.
               shiftToStop.clockOutTime = previousClockOut;
               shiftToStop.breaks = previousBreaks;
               shiftError.textContent = error.message || 'Unable to clock out. Please try again.';

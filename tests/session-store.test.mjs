@@ -24,6 +24,7 @@ function extractMethod(startMarker, endMarker, methodName) {
 
 const init = extractMethod('  async init(', '\n\n  // Backup pages', 'init');
 const ensureInitialized = extractMethod('  async ensureInitialized()', '  // LEDGER --', 'ensureInitialized');
+const saveClockOutShift = extractMethod('  async saveClockOutShift(', '\n  async saveShifts(', 'saveClockOutShift');
 
 function makeWindow(parent, origin = 'https://timekeeper.example') {
   // A minimal window model: parent and location.origin are the only browser
@@ -157,6 +158,42 @@ test('standalone and cross-origin pages do not share another window’s store', 
   const embeddedStore = getSessionStore(() => ({ ownedBy: 'embedded page' }), embedded);
   assert.equal(embeddedStore.ownedBy, 'embedded page');
   assert.equal(outsideParent.__timekeeperAppDataStore, undefined);
+});
+
+// Clock-out is the primary public shift write; a denied owner-only ledger
+// follow-up must be surfaced separately without rejecting that saved shift.
+test('clock-out keeps a saved shift when the optional ledger write fails', async () => {
+  const shift = { id: 'shift-1' };
+  const ledgerError = new Error('Missing or insufficient permissions.');
+  const calls = [];
+  const store = {
+    async saveShift(savedShift) {
+      calls.push(['shift', savedShift]);
+    },
+    async saveShiftToLedger(shiftId) {
+      calls.push(['ledger', shiftId]);
+      throw ledgerError;
+    }
+  };
+
+  const result = await saveClockOutShift.call(store, shift);
+
+  assert.deepEqual(calls, [['shift', shift], ['ledger', 'shift-1']]);
+  assert.equal(result.ledgerError, ledgerError);
+});
+
+// A failure of the required shift write remains fatal and must not attempt the
+// optional ledger action, leaving the UI's existing rollback path appropriate.
+test('clock-out still rejects when the primary shift write fails', async () => {
+  const saveError = new Error('Shift write failed.');
+  let ledgerAttempted = false;
+  const store = {
+    async saveShift() { throw saveError; },
+    async saveShiftToLedger() { ledgerAttempted = true; }
+  };
+
+  await assert.rejects(saveClockOutShift.call(store, { id: 'shift-2' }), error => error === saveError);
+  assert.equal(ledgerAttempted, false);
 });
 
 // This source-level check protects the integration contract: the shell boots an

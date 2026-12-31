@@ -105,7 +105,7 @@ test('ledger CSV includes spreadsheet columns, readable entries, signed advances
       { itemLabel: 'Ledger adjustment', date: '2026-11-04', type: 'adjustment', hours: 0, amount: 5, notes: 'Correction' }
     ]
   });
-  assert.ok(csv.startsWith('\uFEFF"Employee","Date","Item","Type","Hours","Amount ($)","Balance after entry ($)","Notes"\r\n'));
+  assert.ok(csv.startsWith('\uFEFF"Employee","Date","Item","Type","Hours","Amount ($)","Running balance ($)","Notes"\r\n'));
   assert.match(csv, /"Alex Example","2026-11-03","Cash advance","Advance","0\.00","-25\.00","130\.50","Fuel, ""reimbursement"""\r\n/);
   assert.match(csv, /"","","Total money \(before deductions\)","","","155\.50","",""\r\n/);
   assert.match(csv, /"","","Total advances \(deductions\)","","","-25\.00","",""\r\n/);
@@ -168,7 +168,7 @@ test('CSV, XLSX, and PDF exports order entries oldest to newest with same-day ad
   const pdfPositions = expectedLabels.map(label => pdf.indexOf(label));
   assert.ok(pdfPositions.every(position => position >= 0));
   assert.deepEqual(pdfPositions, [...pdfPositions].sort((left, right) => left - right));
-  assert.match(pdf, /Balance after entry/);
+  assert.match(pdf, /Running balance/);
   assert.match(pdf, /class="numeric[^"]*">\$9\.00<\/td>/);
   assert.deepEqual(entries.map(entry => entry.itemLabel), originalOrder, 'export sorting must not mutate the source entries');
 });
@@ -214,7 +214,7 @@ test('archive CSV, XLSX, and PDF include employee, archive-close date, and statu
   ];
   const data = buildArchiveExportData(archives, rows, ledgerItemLabel, sumLedgerHours);
   const csv = formatLedgerCsv(data);
-  assert.ok(csv.startsWith('\uFEFF"Employee","Archive closed","Date","Item","Type","Hours","Amount ($)","Balance after entry ($)","Notes","Archive status"\r\n'));
+  assert.ok(csv.startsWith('\uFEFF"Employee","Archive closed","Date","Item","Type","Hours","Amount ($)","Running balance ($)","Notes","Archive status"\r\n'));
   assert.match(csv, /"Alex Example","2026-11-30T09:00:00\.000Z","2026-11-29","Hourly pay","Normal pay","2\.00","20\.00","20\.00","Shift pay","Archived"/);
   assert.match(csv, /"Alex Example","2026-11-30T09:00:00\.000Z","2026-11-30","Ledger adjustment","Adjustment","0\.00","-2\.00","18\.00","Correction","Archived"/);
   assert.match(csv, /"","","","Total money \(before deductions\)","","","20\.00","","",""\r\n/);

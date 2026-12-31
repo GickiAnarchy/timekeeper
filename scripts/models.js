@@ -1151,6 +1151,19 @@ export class AppDataStore {
     const { id, ...data } = normalizeShiftRecord(shift, { allowOpen: true });
     await setDoc(doc(db, "shifts", id), data);
   }
+
+  // Clock-out is the primary save; the ledger write is a follow-up that may be
+  // denied for non-owner users. Return that secondary error separately so the
+  // caller can keep the successful clock-out and tell the user what remains.
+  async saveClockOutShift(shift) {
+    await this.saveShift(shift);
+    try {
+      await this.saveShiftToLedger(shift.id);
+      return { ledgerError: null };
+    } catch (ledgerError) {
+      return { ledgerError };
+    }
+  }
   
   async saveShifts(shifts) {
     if (!Array.isArray(shifts) || shifts.length === 0) return;

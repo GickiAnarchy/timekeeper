@@ -97,10 +97,10 @@ test('employee ledger footer includes a separate total-hours summary after the b
   const styles = readProjectFile('styles', 'ledger.css');
   assert.match(markup, /id="ledger-hours-total"/);
   assert.match(markup, /<strong>Total hours<\/strong>[\s\S]*?id="ledger-hours-total"/);
-  assert.match(markup, /data-sort-key="balance"[\s\S]*?Balance after entry/);
+  assert.match(markup, /data-sort-key="balance"[\s\S]*?Running balance/);
   assert.match(script, /sumLedgerHours\(entries\)/);
   assert.match(script, /const runningBalances = ledgerRunningBalances\(entries\)/);
-  assert.match(script, /Balance after entry: \$\{formatLedgerBalance\(runningBalance\)\}/);
+  assert.match(script, /Running balance: \$\{formatLedgerBalance\(runningBalance\)\}/);
   assert.match(markup, /<section id="ledger-mobile-summary"[^>]*\bhidden>[\s\S]*?id="ledger-mobile-balance"[\s\S]*?id="ledger-mobile-hours"/);
   assert.match(styles, /@media \(max-width: 700px\)[\s\S]*?\.ledger-mobile-summary:not\(\[hidden\]\)[\s\S]*?display: grid/);
   assert.match(script, /mobileBalance\.textContent = balanceText/);
@@ -212,7 +212,7 @@ test('settled employee ledgers are archived and browsable without losing backup 
   assert.match(archiveScript, /store\.ledgerArchiveRows/);
   assert.match(archiveScript, /sortLedgerEntriesChronologically\(store\.ledgerArchiveRows/);
   assert.match(archiveScript, /ledgerRunningBalances\(rows\)/);
-  assert.match(archiveScript, /Balance after entry:/);
+  assert.match(archiveScript, /Running balance:/);
   assert.match(archiveScript, /buildArchiveExportData/);
   assert.match(archiveScript, /data-archive-download/);
   assert.match(archiveScript, /createLedgerCsvBlob\(formatLedgerCsv\(exportData\)\)/);
@@ -226,6 +226,25 @@ test('settled employee ledgers are archived and browsable without losing backup 
   assert.match(model, /resumePendingLedgerArchives/);
   assert.match(model, /ledgerArchiveRows: this\.ledgerArchiveRows/);
   assert.match(settings, /archived ledger history/);
+});
+
+// Clock-out contract: only a failed shift save can restore the optimistic clock state;
+// an optional ledger error stays visible as a separate warning after success.
+test('clock-out preserves a saved shift when its optional ledger write fails', () => {
+  const clock = readProjectFile('scripts', 'clock.js');
+  const model = readProjectFile('scripts', 'models.js');
+  const handlerStart = clock.indexOf("activeShiftsList.addEventListener('click'");
+  const handlerEnd = clock.indexOf("if (e.target.classList.contains('start-break-btn'))", handlerStart);
+  const clockOutHandler = clock.slice(handlerStart, handlerEnd);
+  const clockOutStoreMethod = model.slice(model.indexOf('async saveClockOutShift('), model.indexOf('async saveShifts(', model.indexOf('async saveClockOutShift(')));
+
+  assert.ok(handlerStart >= 0 && handlerEnd > handlerStart, 'clock-out handler should exist');
+  assert.match(clockOutHandler, /await store\.saveClockOutShift\(shiftToStop\)/);
+  assert.match(clockOutHandler, /Shift was clocked out, but its ledger entry could not be saved/);
+  assert.match(clockOutHandler, /shiftToStop\.clockOutTime = previousClockOut/);
+  assert.match(clockOutStoreMethod, /await this\.saveShift\(shift\)/);
+  assert.match(clockOutStoreMethod, /try \{\s*await this\.saveShiftToLedger\(shift\.id\)/);
+  assert.match(clockOutStoreMethod, /return \{ ledgerError \}/);
 });
 
 // Authentication/UI contract: the default shell is usable without login while approved admin affordances remain narrowly gated.

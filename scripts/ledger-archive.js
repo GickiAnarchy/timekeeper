@@ -258,7 +258,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         topLine.append(element('strong', '', `${row.date || 'Undated'} · ${type}`));
         topLine.append(element('strong', 'archive-entry-amount', formatAmount(row)));
         const detail = element('p', 'archive-entry-detail', `${Number(row.hours || 0).toFixed(2)} hours${row.notes ? ` · ${row.notes}` : ''}`);
-        const balance = element('p', 'archive-entry-balance', `Balance after entry: ${formatLedgerBalance(runningBalances.get(row) ?? 0)}`);
+        const balance = element('p', 'archive-entry-balance', `Running balance: ${formatLedgerBalance(runningBalances.get(row) ?? 0)}`);
         item.append(topLine, detail, balance);
         list.appendChild(item);
       }
